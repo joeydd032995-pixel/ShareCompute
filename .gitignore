@@ -30,3 +30,7 @@ dist/
 .gradle/
 .cxx/
 build-stamp.json
+
+# Plugin-generated session log and config; regenerated every turn, so keep it out of git
+.pair-programming-session.md
+.plugin-config/
