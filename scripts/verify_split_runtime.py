@@ -23,7 +23,9 @@ def main():
         assert result.returncode == expected, (name, result.returncode)
         assert report['status'] == ('PASS' if expected == 0 else 'FAIL'), report
         assert not report['physical_devices']
-        if name == 'success': verify_timing(report)
+        if name == 'success': verify_timing(report); verify_device_logs(report, out)
+        # A worker that died mid-run cannot send its log; the others still must, and the run still reports.
+        if name == 'worker-death': assert 'device_logs' in report and sum(e['received'] for e in report['device_logs'].values()) >= 1, report.get('device_logs')
         if name == 'worker-death': assert report.get('fault_trigger', {}).get('graph_calls_before_kill', 0) > 0, report
         if name == 'memory-refusal':
             logs = '\n'.join(p.read_text(encoding='utf-8') for p in out.glob('*-worker.log'))
@@ -43,6 +45,21 @@ def verify_timing(report):
     assert timing['decode_token']['median_token_ms'] > 0, timing
     print('VERIFIED node-timing ' + ', '.join(f"{n} {e['decode_compute_ms_per_graph']} ms/graph rtt {e['decode_rtt_ms']['median']} ms"
                                              for n, e in timing['nodes'].items()), flush=True)
+
+def verify_device_logs(report, out):
+    """The end-of-run log exchange: every worker sent its log and kept the bundle of all of them."""
+    import zipfile
+    logs = report['device_logs']
+    assert set(logs) == {'laptop', 'android', 'iphone'} and all(e['received'] and e['bytes'] > 0 for e in logs.values()), logs
+    for node in logs:
+        with zipfile.ZipFile(out / f'{node}-all-logs.zip') as z:
+            names = set(z.namelist())
+            assert {'report.json', 'events.jsonl', 'split.log', 'contents.json'} <= names, (node, names)
+            assert {f'devices/{n}/{n}-worker.log' for n in logs} <= names, (node, names)
+            assert json.loads(z.read('report.json'))['status'] == 'PASS', node
+            assert not any(n.startswith('pairing') or n.endswith(('.pem', '.json')) and n not in ('report.json', 'contents.json')
+                           for n in names), (node, names)
+    print('VERIFIED device-logs every worker sent its log and saved the bundle of all three', flush=True)
 
 def run_split(base, out, *args):
     result = subprocess.run(base + ['--out', str(out), '--tokens', '16', *args], timeout=720)

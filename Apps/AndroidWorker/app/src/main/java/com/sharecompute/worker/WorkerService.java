@@ -88,8 +88,10 @@ public final class WorkerService extends Service {
                 code -> main.post(() -> { if (instance != null) instance.shutdown("Native worker exited (" + code + "). Restart the app."); }));
             acquireLocks();
             final WorkerSession[] holder = new WorkerSession[1];
-            holder[0] = new WorkerSession(pair, port, new WorkerSession.Listener() {
+            holder[0] = new WorkerSession(this, pair, port, new WorkerSession.Listener() {
                 public void update(String message) { main.post(() -> { if (session == holder[0]) { publish(message); notifyIfChanged(message); } }); }
+                // Published even after the session has ended: the bundle arrives just before the laptop disconnects.
+                public void bundle(java.io.File file) { main.post(() -> publish("Logs from all three devices received (" + (file.length() / 1024) + " KiB). Tap Share all devices' logs to save them.")); }
                 public void ended(String message) { main.post(() -> { if (session == holder[0]) shutdown(message); }); }
             });
             session = holder[0]; publish("Connecting…"); session.start(); startTicking();

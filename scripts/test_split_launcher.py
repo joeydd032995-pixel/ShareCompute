@@ -38,7 +38,13 @@ class LauncherTests(unittest.TestCase):
         out=Path(self.tmp.name)/'run';out.mkdir();self.kit.current_out=out
         (out/'report.json').write_text('{"status":"PASS"}');(out/'split.log').write_text('native graphs')
         (out/'cluster.json').write_text('SECRET');(out/'server.key').write_text('PRIVATE');(out/'pairing').mkdir();(out/'pairing'/'android.json').write_text('SECRET')
-        with zipfile.ZipFile(io.BytesIO(self.kit.report_zip())) as z:self.assertEqual(set(z.namelist()),{'report.json','split.log'})
+        # Each phone's own log rides along under devices/<node>/; anything else under devices/ stays out.
+        (out/'devices'/'android').mkdir(parents=True);(out/'devices'/'android'/'android-log.jsonl').write_text('{"ev":"join_accepted"}')
+        (out/'devices'/'pairing').mkdir();(out/'devices'/'pairing'/'key.pem').write_text('PRIVATE')
+        with zipfile.ZipFile(io.BytesIO(self.kit.report_zip())) as z:
+            self.assertEqual(set(z.namelist()),{'report.json','split.log','devices/android/android-log.jsonl','contents.json'})
+            everything=b''.join(z.read(n) for n in z.namelist())
+        self.assertNotIn(b'SECRET',everything);self.assertNotIn(b'PRIVATE',everything)
         self.kit.state['active']=True
         with self.assertRaises(ValueError):self.kit.report_zip()
     def test_second_launcher_cannot_use_same_data(self):

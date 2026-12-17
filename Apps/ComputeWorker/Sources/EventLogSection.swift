@@ -15,7 +15,19 @@ struct EventLogExport: Transferable, Sendable {
 
 /// Always enabled: it works while connected, while idle, and after a failure.
 struct EventLogSection: View {
+    /// The ZIP of every device's logs from the last test, once the laptop has sent one.
+    var allLogs: URL?
     var body: some View {
+        Section("Logs from all devices") {
+            if let allLogs {
+                ShareLink(item: allLogs, preview: SharePreview("ShareCompute logs from all devices")) {
+                    Label("Share logs from all devices", systemImage: "square.and.arrow.up.on.square")
+                }
+                Text("One ZIP from the last test: the report and the logs of the laptop, the Android phone and this iPhone. The laptop and the Android phone have the same ZIP.")
+            } else {
+                Text("After a test, the laptop sends this iPhone one ZIP with the report and the logs of all three devices. A share button appears here when it arrives.")
+            }
+        }
         Section("Event log") {
             ShareLink(item: EventLogExport(), preview: SharePreview("ShareCompute iPhone event log")) {
                 Label("Share event log", systemImage: "square.and.arrow.up")

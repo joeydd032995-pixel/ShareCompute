@@ -13,17 +13,21 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 
 /**
- * Lets the share sheet read one exported log file and nothing else. This stands in for androidx's
+ * Lets the share sheet read one exported log file, or the saved bundle of every device's logs, and nothing else. This stands in for androidx's
  * FileProvider, which would add the AndroidX dependency to a project that has none. Not exported:
  * only the app the operator picks in the share sheet gets read access, through the URI grant.
  */
 public final class LogProvider extends ContentProvider {
     static Uri uriFor(Context context, File file) {
-        return new Uri.Builder().scheme("content").authority(context.getPackageName() + ".logs").appendPath("export").appendPath(file.getName()).build();
+        return new Uri.Builder().scheme("content").authority(context.getPackageName() + ".logs").appendPath(file.getParentFile().getName()).appendPath(file.getName()).build();
     }
     private File resolve(Uri uri) throws FileNotFoundException {
         try {
-            File folder = new File(new File(getContext().getFilesDir(), "logs"), "export").getCanonicalFile();
+            java.util.List<String> parts = uri.getPathSegments();
+            String which = parts.size() == 2 ? parts.get(0) : "";
+            // Only the two folders the app writes for sharing: this phone's export, and the all-devices bundle.
+            if (!which.equals("export") && !which.equals("bundle")) throw new FileNotFoundException("No such log");
+            File folder = new File(new File(getContext().getFilesDir(), "logs"), which).getCanonicalFile();
             File file = new File(folder, String.valueOf(uri.getLastPathSegment())).getCanonicalFile();
             // A decoded segment could contain "../"; only a direct child of the export folder is served.
             if (!folder.equals(file.getParentFile()) || !file.isFile()) throw new FileNotFoundException("No such log");
@@ -45,7 +49,7 @@ public final class LogProvider extends ContentProvider {
             MatrixCursor cursor = new MatrixCursor(columns, 1); cursor.addRow(row); return cursor;
         } catch (FileNotFoundException e) { return null; }
     }
-    @Override public String getType(Uri uri) { return "text/plain"; }
+    @Override public String getType(Uri uri) { return String.valueOf(uri.getLastPathSegment()).endsWith(".zip") ? "application/zip" : "text/plain"; }
     @Override public Uri insert(Uri uri, ContentValues values) { throw new UnsupportedOperationException("Read only"); }
     @Override public int delete(Uri uri, String selection, String[] args) { throw new UnsupportedOperationException("Read only"); }
     @Override public int update(Uri uri, ContentValues values, String selection, String[] args) { throw new UnsupportedOperationException("Read only"); }

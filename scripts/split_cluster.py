@@ -163,7 +163,7 @@ async def paired_connection(pair):
 class Relay:
     def __init__(self, config, directory):
         self.config = config; self.directory = directory
-        self.nodes = {}; self.pending = {}; self.tasks = set(); self.writers = set(); self.listeners = []
+        self.nodes = {}; self.pending = {}; self.log_pending = {}; self.tasks = set(); self.writers = set(); self.listeners = []
         self.failure = asyncio.Event(); self.reason = ''; self.closing = False; self.start_clock = time.monotonic()
         self.last_tick = time.monotonic(); self.worst_stall = 0.0; self.stall_at = 0.0; self.monitor = None
         self.stalls = []  # every stall this run, so a report can show whether the laptop kept up (F44)
@@ -246,11 +246,12 @@ class Relay:
                     if any(type(v) is not int or v < 0 for v in stats.values()): raise ValueError('Invalid telemetry')
                     record['stats'] = stats; record['stats_at'] = time.monotonic(); record['stats_wall'] = time.time()
                     record['reports_compute'] = 'compute_ns' in message
-            elif kind == 'data':
+            elif kind in ('data', 'logs'):
+                # `logs` is the end-of-run log exchange (exchange_device_logs); it is solicited like a data channel.
                 channel = hello.get('channel')
                 if not isinstance(channel, str): raise ValueError('Invalid channel')
-                pending = self.pending.get((node, channel))
-                if pending is None or pending.done(): raise ValueError('Unsolicited data channel')
+                pending = (self.pending if kind == 'data' else self.log_pending).get((node, channel))
+                if pending is None or pending.done(): raise ValueError(f'Unsolicited {kind} channel')
                 await send(writer, {'ok': True})
                 completed = asyncio.Event(); pending.set_result((reader, writer, completed))
                 await completed.wait()
@@ -266,7 +267,7 @@ class Relay:
             else:
                 # Name only known values; the hello is unauthenticated and must not be echoed.
                 who = node if isinstance(node, str) and node in self.config['nodes'] else 'unknown'
-                what = kind if isinstance(kind, str) and kind in ('control', 'data') else 'unknown'
+                what = kind if isinstance(kind, str) and kind in ('control', 'data', 'logs') else 'unknown'
                 peer = (writer.get_extra_info('peername') or ('unknown address',))[0]
                 print(f'Rejected {who} {what} connection from {peer}: {str(e) or type(e).__name__}', flush=True)
         finally:
@@ -348,6 +349,28 @@ class Worker:
             await bridge(remote, local)
         finally: await close(remote[1])
 
+    async def share_logs(self, channel):
+        """The worker's half of the end-of-run log exchange, as a phone app does it: send this worker's own
+        log, then keep the bundle of every device's logs that comes back (`<node>-all-logs.zip` beside the log)."""
+        if self.pair.get('local_port'):
+            remote = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', self.pair['local_port'], limit=16384), 10)
+        else:
+            remote = await paired_connection(self.pair)
+        try:
+            await send(remote[1], {'kind': 'logs', 'node': self.pair['node'], 'token': self.pair['token'], 'channel': channel})
+            if not (await receive(remote[0])).get('ok'): raise ConnectionError('Log channel rejected')
+            data = self.log.read_bytes() if self.log.exists() else b''
+            await send(remote[1], {'op': 'log', 'name': f"{self.pair['node']}-worker.log", 'size': len(data)})
+            remote[1].write(data); await remote[1].drain()
+            head = await receive(remote[0], LOG_WAIT)
+            size = head.get('size')
+            if head.get('op') != 'bundle' or type(size) is not int or not 0 < size <= LOG_BUNDLE_LIMIT:
+                raise ValueError('Invalid log bundle')
+            bundle = await asyncio.wait_for(remote[0].readexactly(size), LOG_WAIT)
+            (self.log.parent / f"{self.pair['node']}-all-logs.zip").write_bytes(bundle)
+            await send(remote[1], {'ok': True})
+        finally: await close(remote[1])
+
     def channel_done(self, task):
         self.channels.discard(task)
         if not task.cancelled() and task.exception(): self.data_failed.set()
@@ -388,6 +411,10 @@ class Worker:
                     while True:
                         message = await receive(reader, 3600)
                         channel = message.get('channel')
+                        if message.get('op') == 'logs' and isinstance(channel, str) and len(channel) == 32:
+                            task = asyncio.create_task(self.share_logs(channel)); self.channels.add(task)
+                            # A failed log exchange only means a missing log; it must not end the worker.
+                            task.add_done_callback(lambda t: (self.channels.discard(t), t.cancelled() or t.exception())); continue
                         if message.get('op') != 'open' or not isinstance(channel, str) or len(channel) != 32:
                             raise ValueError('Invalid open command')
                         if len(self.channels) >= 4: raise RuntimeError('Channel limit')
@@ -401,6 +428,99 @@ class Worker:
                 if writer: await close(writer)
                 await terminate(self.proc)
                 await asyncio.gather(*tasks, *self.channels, return_exceptions=True)
+
+# The end-of-run log exchange. Every connected device sends the laptop its own log over a fresh pinned
+# connection; the laptop then sends each of them one zip of every device's logs, so the operator can save
+# the whole run from whichever device is nearest. Off the run's critical path: the report is final before
+# it starts, and a device that is gone, slow or too old to answer is simply missing from the bundle.
+LOG_WAIT = 30                  # seconds for all uploads together, and again for all deliveries
+LOG_UPLOAD_LIMIT = 32 << 20    # one device's log
+LOG_BUNDLE_LIMIT = 64 << 20    # the zip sent back
+LOG_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,79}')
+BUNDLE_NOTE = ('ShareCompute logs from every device in one run. report.json is the authority for the run; '
+               'devices/<node>/ holds each device\'s own log as it sent it at the end of the run. '
+               'contents.json says which devices answered.')
+
+def bundle_logs(out, console=None, device_logs=None):
+    """One zip of a run's logs: the laptop's files at the top, each device's own log under devices/<node>/.
+
+    Only named kinds of file go in. The run directory of a local test also holds the pairing key and the
+    phones' tokens (`pairing/`), and those must never leave the laptop. `console` is the launcher's live
+    terminal log, used while the coordinator is still running and has not been copied to coordinator.log.
+    """
+    import io, zipfile
+    out = Path(out); buf = io.BytesIO()
+    manifest = {'note': BUNDLE_NOTE, 'run': out.name, 'files': [], 'device_logs': device_logs}
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        def add(path, name):
+            z.write(path, name); manifest['files'].append(name)
+        for path in sorted(out.iterdir()):
+            if path.is_file() and (path.name in ('report.json', 'events.jsonl') or path.suffix == '.log'): add(path, path.name)
+        if console and Path(console).is_file() and not (out / 'coordinator.log').exists():
+            add(console, 'coordinator.log')
+        devices = out / 'devices'
+        if devices.is_dir():
+            for folder in sorted(devices.iterdir()):
+                if folder.is_dir() and folder.name in NODES:
+                    for path in sorted(folder.iterdir()):
+                        if path.is_file() and LOG_NAME.fullmatch(path.name): add(path, f'devices/{folder.name}/{path.name}')
+        z.writestr('contents.json', json.dumps(manifest, indent=2) + '\n')
+    return buf.getvalue()
+
+async def collect_device_logs(relay, nodes, out, events=None):
+    """Ask each node for its own log. Returns the open sessions (to send the bundle on) and a summary."""
+    loop = asyncio.get_running_loop(); asked = {}; summary = {}
+    for node in nodes:
+        record = relay.nodes.get(node)
+        if not record or record['writer'].is_closing():
+            summary[node] = {'received': False, 'reason': 'not connected at the end of the run'}; continue
+        channel = uuid.uuid4().hex; future = loop.create_future(); relay.log_pending[(node, channel)] = future
+        try: await asyncio.wait_for(send(record['writer'], {'op': 'logs', 'channel': channel}), 5)
+        except Exception as e:
+            relay.log_pending.pop((node, channel), None)
+            summary[node] = {'received': False, 'reason': f'could not ask: {type(e).__name__}'}; continue
+        asked[node] = (channel, future)
+    async def upload(node, channel, future):
+        reader, writer, completed = await future
+        try:
+            head = await receive(reader, LOG_WAIT)
+            size, name = head.get('size'), head.get('name')
+            if head.get('op') != 'log' or type(size) is not int or not 0 <= size <= LOG_UPLOAD_LIMIT: raise ValueError('Invalid log header')
+            if not isinstance(name, str) or not LOG_NAME.fullmatch(name): name = f'{node}-log.txt'
+            data = await reader.readexactly(size)
+            folder = Path(out) / 'devices' / node; folder.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(data)
+            return (reader, writer, completed), {'received': True, 'file': f'devices/{node}/{name}', 'bytes': size}
+        except BaseException:
+            completed.set(); raise
+    sessions = {}
+    if asked:
+        jobs = {node: asyncio.create_task(upload(node, *pair)) for node, pair in asked.items()}
+        done, pending = await asyncio.wait(jobs.values(), timeout=LOG_WAIT)
+        for task in pending: task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        for node, task in jobs.items():
+            relay.log_pending.pop((node, asked[node][0]), None)
+            if task.cancelled():
+                summary[node] = {'received': False, 'reason': f'no log within {LOG_WAIT} s (an app built before this feature does not answer)'}
+            elif task.exception():
+                summary[node] = {'received': False, 'reason': f'{type(task.exception()).__name__}: {task.exception()}'}
+            else:
+                sessions[node], summary[node] = task.result()
+    if events: events.event('device_logs', **{n: s.get('bytes') if s['received'] else s['reason'] for n, s in summary.items()})
+    return sessions, summary
+
+async def deliver_bundle(sessions, bundle):
+    """Send every device that sent its log the bundle; returns which acknowledged saving it."""
+    async def one(reader, writer, completed):
+        try:
+            await send(writer, {'op': 'bundle', 'size': len(bundle)})
+            writer.write(bundle); await writer.drain()
+            return (await receive(reader, LOG_WAIT)).get('ok') is True
+        finally: completed.set()
+    names = list(sessions)
+    results = await asyncio.gather(*(asyncio.wait_for(one(*sessions[n]), LOG_WAIT * 2) for n in names), return_exceptions=True)
+    return {n: r is True for n, r in zip(names, results)}
 
 async def probe(binary, config, out, name, timeout, relay=None):
     cfg = out / f'{name}-config.json'; cfg.write_text(json.dumps(config))
@@ -718,9 +838,14 @@ async def run_coordinator(a):
         if fault: fault.cancel(); await asyncio.gather(fault, return_exceptions=True)
         await finish_watch(False) # No-op once the run reached its settle phase.
         relay.closing = True
-        for task in tasks: task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        if hasattr(relay, 'server'): await relay.stop()
+        # Every device's own log, gathered while they are still connected (bundle_logs). A physical run asks
+        # the phones only: the laptop's own worker log is already in this directory. A local test asks every
+        # worker, which is what exercises the exchange end to end without a phone.
+        log_sessions = {}
+        if hasattr(relay, 'server'):
+            asked = [n for n in NODES if n not in workers] if physical else list(NODES)
+            try: log_sessions, report['device_logs'] = await collect_device_logs(relay, asked, out, events)
+            except Exception as e: events.event('device_logs_error', error=f'{type(e).__name__}: {e}')
         # Measurement is attached even to a failed run: its timings are the diagnostic.
         # Recomputed here as well as on the success path: a run that fails while workers are still
         # joining never reaches that line, and provenance is most useful on exactly those runs.
@@ -735,6 +860,20 @@ async def run_coordinator(a):
                      min_available_bytes=memory['min_available_bytes'])
         events.close()
         (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+        # After report.json, so the bundle each device receives holds the final report.
+        if log_sessions:
+            try:
+                sys.stdout.flush()
+                saved = await deliver_bundle(log_sessions, bundle_logs(out, getattr(a, 'console_log', None), report.get('device_logs')))
+                print('Sent every device the bundle of all logs: ' + ', '.join(f'{n} {"saved it" if ok else "did not confirm"}'
+                      for n, ok in saved.items()), flush=True)
+            except Exception as e: print(f'Could not send the log bundle to the devices: {type(e).__name__}: {e}', flush=True)
+            finally:
+                for session in log_sessions.values():
+                    session[2].set()
+        for task in tasks: task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if hasattr(relay, 'server'): await relay.stop()
     print(json.dumps(report, indent=2)); return 0 if report['status'] == 'PASS' else 1
 
 def main():

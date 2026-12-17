@@ -210,6 +210,19 @@ private final class Stream: @unchecked Sendable {
             if line.count > 8192 { throw WorkerError.protocolError }
         }
     }
+    /// Exactly `count` bytes, keeping anything read past them for the next call.
+    func readExactly(_ count: Int) async throws -> Data {
+        var out = Data(); out.reserveCapacity(count)
+        while out.count < count {
+            guard let data = try await read() else { throw WorkerError.connectionClosed }
+            let need = count - out.count
+            if data.count > need {
+                out.append(data.subdata(in: data.startIndex..<(data.startIndex + need)))
+                buffered = data.subdata(in: (data.startIndex + need)..<data.endIndex) + buffered
+            } else { out.append(data) }
+        }
+        return out
+    }
     func close() { connection.cancel() }
 }
 
@@ -233,6 +246,16 @@ final class WorkerModel: ObservableObject {
     @Published var graphs: UInt64 = 0
     @Published var cachedBytes: UInt64 = 0
     @Published var cacheHits: UInt64 = 0
+    /// The ZIP of every device's logs that the laptop sent at the end of the last test (`shareLogs`).
+    @Published var allLogsURL: URL? = WorkerModel.latestBundle()
+    /// Kept beside the event log, so the Files app shows it under On My iPhone › ShareCompute Worker › logs.
+    static let bundleFolder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("logs", isDirectory: true)
+    static func latestBundle() -> URL? {
+        let files = (try? FileManager.default.contentsOfDirectory(at: bundleFolder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.lastPathComponent.hasPrefix("sharecompute-all-logs-") && $0.pathExtension == "zip" }
+            .max { $0.lastPathComponent < $1.lastPathComponent }
+    }
     /// Weights the laptop sent before, so a repeat run with the same model skips most of the upload.
     /// The native worker checks each file against its hash before use; iOS may purge Caches when
     /// storage runs low, which only costs a re-upload.
@@ -572,6 +595,13 @@ final class WorkerModel: ObservableObject {
         }
         while !Task.isCancelled {
             let message = try await control.receiveJSON()
+            // End of the run: the laptop asks for this iPhone's log and sends back every device's. Not tracked
+            // with the tunnels, so the disconnect that follows the exchange cannot cut it short.
+            if message["op"] as? String == "logs", let channel = message["channel"] as? String, channel.count == 32,
+               channel.allSatisfy({ $0.isHexDigit && !$0.isUppercase }) {
+                Task { [weak self] in await self?.shareLogs(pair, channel: channel) }
+                continue
+            }
             guard message["op"] as? String == "open", let channel = message["channel"] as? String,
                   channel.count == 32, channels.count < 4, channels[channel] == nil else {
                 EventLog.shared.event("protocol_error", ["detail": "unexpected control message",
@@ -593,6 +623,44 @@ final class WorkerModel: ObservableObject {
                     }
                 }
             }
+        }
+    }
+    /// The iPhone's half of the end-of-run log exchange: send this iPhone's event log (the same file
+    /// Share event log makes), then keep the ZIP of every device's logs that the laptop sends back.
+    /// A failure only means a missing log, so it is recorded and never ends the session.
+    private func shareLogs(_ pair: Pairing, channel: String) async {
+        let tag = String(channel.prefix(8)), began = Date()
+        let remote = Stream(host: pair.host, port: pair.port, pin: pair.pin, label: "logs-laptop")
+        defer { remote.close() }
+        do {
+            let mine = try await Task.detached { try EventLog.shared.makeExportFile() }.value
+            let log = try Data(contentsOf: mine)
+            try await remote.connect()
+            try await remote.sendJSON(["kind": "logs", "node": pair.node, "token": pair.token, "channel": channel])
+            guard try await remote.receiveJSON()["ok"] as? Bool == true else { throw WorkerError.rejectedByLaptop }
+            try await remote.sendJSON(["op": "log", "name": mine.lastPathComponent, "size": log.count])
+            try await remote.write(log)
+            let head = try await remote.receiveJSON()
+            guard head["op"] as? String == "bundle", let size = head["size"] as? Int, size > 0, size <= 64 << 20 else {
+                throw WorkerError.protocolError
+            }
+            let bundle = try await remote.readExactly(size)
+            let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(identifier: "UTC"); formatter.dateFormat = "yyyyMMdd-HHmmss"
+            let folder = Self.bundleFolder
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            where old.lastPathComponent.hasPrefix("sharecompute-all-logs-") { try? FileManager.default.removeItem(at: old) }
+            let url = folder.appendingPathComponent("sharecompute-all-logs-\(formatter.string(from: Date())).zip")
+            try bundle.write(to: url, options: .atomic)
+            try await remote.sendJSON(["ok": true])
+            allLogsURL = url
+            print("SC_IOS saved the all-device log bundle (\(size) bytes)")
+            EventLog.shared.event("log_bundle_saved", ["channel": .text(tag), "ms": .ms(Date().timeIntervalSince(began)),
+                                                       "sent_bytes": .num(log.count), "bundle_bytes": .num(size)])
+        } catch {
+            let failedAt: LogFields = ["channel": .text(tag), "ms": .ms(Date().timeIntervalSince(began))]
+            EventLog.shared.event("log_exchange_failed", failedAt + errorFields(error))
         }
     }
     private func tunnel(_ pair: Pairing, port: UInt16, channel: String) async throws {

@@ -20,7 +20,6 @@ import time
 from types import SimpleNamespace
 import urllib.request
 import webbrowser
-import zipfile
 import qrcode
 import qrcode.image.svg
 import build_stamp
@@ -166,6 +165,8 @@ class TestKit:
                 worker_binary=self.binaries/('sc-rpc-worker'+suffix), probe_binary=self.binaries/('sc-split-probe'+suffix),
                 out=self.current_out, tokens=16, prompt=cluster.PROMPT, budgets=[768,2048,1536],
                 join_timeout=900, timeout=chosen['probe_timeout'], kill_worker=None,
+                # The live terminal log, so the bundle sent to the phones carries it as coordinator.log.
+                console_log=self.directory / 'active.log',
                 # A model too big for the laptop alone is compared with tokens pinned from a larger machine.
                 reference=BUNDLE/'native/split'/chosen['reference'] if chosen['reference'] else None)
             async def run():
@@ -205,12 +206,10 @@ class TestKit:
     def report_zip(self):
         with self.lock:
             if self.state['active'] or not self.current_out or not self.current_out.exists(): raise ValueError('Finish or stop the test first.')
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
-                for path in self.current_out.iterdir():
-                    # events.jsonl is the machine-readable history; without it a failure is unexplainable (F44).
-                    if path.name in ('report.json', 'events.jsonl') or path.suffix == '.log': z.write(path, path.name)
-            return buf.getvalue()
+            # The same bundle each phone received: the laptop's logs plus every device's own (split_cluster.bundle_logs).
+            # events.jsonl is in it too; without it a failure is unexplainable (F44).
+            report = self.state.get('report') or {}
+            return cluster.bundle_logs(self.current_out, device_logs=report.get('device_logs'))
 
 PAGE = '''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ShareCompute</title><style>body{font:17px system-ui;background:#f2f5fa;color:#182635;max-width:900px;margin:40px auto;padding:20px}h1{font-size:36px}section{background:white;border-radius:16px;padding:24px;margin:20px 0;box-shadow:0 4px 20px #1231}button,a.action{font:inherit;padding:12px 22px;background:#175ddc;color:white;border:0;border-radius:8px;cursor:pointer;text-decoration:none;display:inline-block;margin:6px}input{font:inherit;padding:10px;max-width:220px}small{display:block;color:#536578;margin:12px 0}.phones{display:flex;gap:24px;flex-wrap:wrap}.phone{flex:1;min-width:240px}img{width:100%;max-width:320px}#message{font-weight:600}progress{width:100%}button:disabled{opacity:.4}summary{cursor:pointer}textarea{width:95%;height:80px}</style>
@@ -223,7 +222,7 @@ PAGE = '''<!doctype html><meta charset="utf-8"><meta name="viewport" content="wi
 <div class="phones"><div class="phone"><h3>Android</h3><p id="android-state">Waiting</p><img id="android-qr" alt="Android pairing QR"><details><summary>Copy pairing code instead</summary><textarea id="android-code" readonly></textarea></details></div>
 <div class="phone"><h3>iPhone</h3><p id="iphone-state">Waiting</p><img id="iphone-qr" alt="iPhone pairing QR"><details><summary>Copy pairing code instead</summary><textarea id="iphone-code" readonly></textarea></details></div></div>
 <small>The iPhone IPA needs signing and Developer Mode before first use. The <a href="https://docs.sidestore.io/docs/installation/prerequisites" target="_blank" rel="noopener">SideStore setup</a> works from Windows or Linux; no owned Mac is required.</small></section>
-<section><h2>3. Save the result</h2><p>A PASS requires native computation on all three physical devices and matching output for this 16-token test.</p><a class="action" href="report.zip">Download report</a><button onclick="action('quit',{})">Close launcher</button><small>All project data stays in <span id="data"></span>. No global Python packages or compiler setup.</small></section>
+<section><h2>3. Save the result</h2><p>A PASS requires native computation on all three physical devices and matching output for this 16-token test.</p><a class="action" href="report.zip">Download all logs</a><small>One ZIP with the report, this laptop's logs and both phones' logs. Each phone app also receives the same ZIP at the end of the test, so you can save it from whichever device is nearest: <b>Share all devices' logs</b> on Android, <b>Share logs from all devices</b> on iPhone.</small><button onclick="action('quit',{})">Close launcher</button><small>All project data stays in <span id="data"></span>. No global Python packages or compiler setup.</small></section>
 <script>let shown=false; async function action(name,data){try{let r=await fetch(name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});let j=await r.json();if(!r.ok)alert(j.error);if(name==='quit')document.body.innerHTML='<h1>ShareCompute closed</h1><p>You can close this tab.</p>';}catch(e){alert(e.message)}}
 async function poll(){try{let r=await fetch('status');let s=await r.json();if(!shown){document.getElementById('host').value=s.host;let list=document.getElementById('hosts');for(let h of s.hosts){let o=document.createElement('option');o.value=h;list.appendChild(o)}document.getElementById('host-help').textContent=s.hosts.length>1?'Detected automatically. If a phone cannot connect, clear the box to pick another: '+s.hosts.slice(1).join(', '):s.hosts.length?'Detected automatically.':'Not detected. Type the IPv4 address of this laptop on your Wi-Fi.';shown=true}document.getElementById('message').textContent=s.message;document.getElementById('data').textContent=s.data;document.getElementById('progress').value=s.progress;document.getElementById('start').disabled=s.active;document.getElementById('host').disabled=s.active;document.getElementById('profile').disabled=s.active;document.getElementById('stop').disabled=!s.active;
 for(let n of ['android','iphone']){document.getElementById(n+'-state').textContent=s.workers.includes(n)?'Connected':'Waiting';let img=document.getElementById(n+'-qr');if(s.phase==='running'&&!img.getAttribute('src')){img.src='qr/'+n;let p=await fetch('pair/'+n);if(p.ok)document.getElementById(n+'-code').value=(await p.json()).code;}if(s.phase!=='running'){img.removeAttribute('src');document.getElementById(n+'-code').value=''}}}catch(e){}setTimeout(poll,1000)}poll();</script>'''
