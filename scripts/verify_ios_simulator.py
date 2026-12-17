@@ -43,7 +43,13 @@ def main():
     command = [sys.executable,str(Path(__file__).with_name('split_cluster.py')),'simulator',
                '--worker-binary',str(a.bin_dir/'sc-rpc-worker'),'--probe-binary',str(a.bin_dir/'sc-split-probe'),
                '--model',str(a.model),'--out',str(a.out),'--join-timeout','420','--timeout','300']
-    proc = subprocess.Popen(command)
+    # The coordinator's output goes to a file, copied into the job log at the end: its last line says
+    # which devices acknowledged saving the bundle of all logs. The file sits beside --out, because the
+    # coordinator refuses an output folder that already exists.
+    console_path = a.out.with_name(a.out.name + '-coordinator.log')
+    console_path.parent.mkdir(parents=True, exist_ok=True)
+    coordinator_log = console_path.open('wb')
+    proc = subprocess.Popen(command, stdout=coordinator_log, stderr=subprocess.STDOUT)
     try:
         # 30 s was the worst case of the coordinator's own startup (two 10 s binary queries) with
         # no margin, and the run for 926e050 missed it on a runner whose `simctl install` alone
@@ -67,14 +73,17 @@ def main():
                 # The end-of-run log exchange, run by the real iOS app: it sent its log and kept the bundle of all.
                 sent = report['device_logs']['iphone']
                 assert sent['received'] and sent['bytes'] > 0 and (a.out / sent['file']).stat().st_size == sent['bytes'], sent
-                deadline = time.monotonic() + 15
-                while b'SC_IOS saved the all-device log bundle' not in (a.out/'ios-app.log').read_bytes():
-                    if time.monotonic() > deadline: raise RuntimeError('The iOS app did not save the log bundle')
-                    time.sleep(.2)
+                # The iPhone acknowledges the bundle only after writing it to disk, and the coordinator
+                # prints who acknowledged. The app's own "saved" console line is not a usable signal:
+                # its stdout is a file here, so print() is block-buffered and may never be flushed.
+                console = console_path.read_text(errors='replace')
+                assert 'iphone saved it' in console, 'The iOS app did not acknowledge saving the log bundle'
             finally:
                 if app.poll() is None: app.terminate(); app.wait(timeout=10)
     finally:
         if proc.poll() is None: proc.terminate(); proc.wait(timeout=10)
+        coordinator_log.close()
+        sys.stdout.write(console_path.read_text(errors='replace')); sys.stdout.flush()
         subprocess.run(['xcrun','simctl','terminate',udid,'com.sharecompute.compute-worker'], check=False)
 
 if __name__ == '__main__': main()
