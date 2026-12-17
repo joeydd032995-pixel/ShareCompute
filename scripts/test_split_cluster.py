@@ -9,11 +9,14 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import unittest.mock
+import zipfile
 import os
 import subprocess
 import build_stamp
 import run_log
-from split_cluster import CACHE_STATS, NODES, observe_timing, PROMPT, REV, Relay, build_summary, cache_delta, capacity_summary, close, describe_silence, file_sha256, _sha256_file, init_cluster, load_reference, observe_nodes, paired_connection, receive, send, validate_proof
+import split_cluster
+from split_cluster import CACHE_STATS, bundle_logs, collect_device_logs, NODES, observe_timing, PROMPT, REV, Relay, build_summary, cache_delta, capacity_summary, close, describe_silence, file_sha256, _sha256_file, init_cluster, load_reference, observe_nodes, paired_connection, receive, send, validate_proof
 
 class ProofTests(unittest.TestCase):
     def setUp(self):
@@ -824,5 +827,42 @@ class HeartbeatComputeTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(.01)
             self.assertEqual(self.relay.nodes['iphone']['sockets'], {})
         finally: await close(control_writer)
+
+class LogExchangeTests(unittest.IsolatedAsyncioTestCase):
+    """The end-of-run log exchange must never cost a run its report, and the bundle must never carry a key."""
+    class Writer:
+        def __init__(self, closing=False): self.closing = closing; self.sent = []
+        def is_closing(self): return self.closing
+        def write(self, data): self.sent.append(json.loads(data))
+        async def drain(self): pass
+    def relay(self, **writers):
+        relay = Relay.__new__(Relay); relay.log_pending = {}
+        relay.nodes = {n: {'writer': w} for n, w in writers.items()}
+        return relay
+    async def test_gone_and_silent_devices_are_named_not_fatal(self):
+        silent = self.Writer(); relay = self.relay(android=self.Writer(closing=True), iphone=silent)
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(split_cluster, 'LOG_WAIT', .2):
+            sessions, summary = await collect_device_logs(relay, ['laptop', 'android', 'iphone'], Path(d))
+        self.assertEqual(sessions, {})
+        self.assertEqual(summary['laptop']['reason'], 'not connected at the end of the run')
+        self.assertEqual(summary['android']['reason'], 'not connected at the end of the run')
+        self.assertIn('no log within', summary['iphone']['reason'])  # an app that predates the exchange
+        self.assertEqual(silent.sent[0]['op'], 'logs'); self.assertEqual(len(silent.sent[0]['channel']), 32)
+        self.assertEqual(relay.log_pending, {})  # nothing left that a late connection could claim
+    def test_bundle_holds_logs_and_never_pairing_secrets(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / 'run'; (out / 'pairing').mkdir(parents=True)
+            (out / 'pairing' / 'key.pem').write_text('PRIVATE'); (out / 'pairing' / 'android.json').write_text('SECRET')
+            (out / 'split-config.json').write_text('SECRET'); (out / 'report.json').write_text('{"status": "PASS"}')
+            (out / 'events.jsonl').write_text('{}\n'); (out / 'split.log').write_text('graphs')
+            (out / 'devices' / 'iphone').mkdir(parents=True); (out / 'devices' / 'iphone' / 'iphone-events.txt').write_text('{"ev":"launch"}')
+            (out / 'devices' / 'other').mkdir(); (out / 'devices' / 'other' / 'x.log').write_text('SECRET')
+            console = Path(d) / 'active.log'; console.write_text('Joined android')
+            with zipfile.ZipFile(io.BytesIO(bundle_logs(out, console, {'iphone': {'received': True}}))) as z:
+                self.assertEqual(set(z.namelist()), {'report.json', 'events.jsonl', 'split.log', 'coordinator.log',
+                                                     'devices/iphone/iphone-events.txt', 'contents.json'})
+                everything = b''.join(z.read(n) for n in z.namelist())
+                self.assertEqual(json.loads(z.read('contents.json'))['device_logs'], {'iphone': {'received': True}})
+        self.assertNotIn(b'SECRET', everything); self.assertNotIn(b'PRIVATE', everything)
 
 if __name__ == '__main__': unittest.main()

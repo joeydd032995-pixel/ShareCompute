@@ -253,6 +253,25 @@ wrong runtime, stalled heartbeat, timeout, or failed native decode fails the run
 No partial generation is accepted. Restart the coordinator and reconnect the workers
 for another run; this proof does not claim live failover or in-process recovery.
 
+## Getting the logs from all three devices
+
+At the end of every run, pass or fail, the laptop asks each phone that is still connected for its own
+log, then sends each phone one ZIP holding the report, the laptop's logs and **every** device's log.
+So you can save the whole run from whichever device is to hand:
+
+| Device | Where |
+|---|---|
+| Laptop | **Download all logs** in the dashboard's step 3 |
+| Android | **Share all devices' logs**, under Export log |
+| iPhone | **Share logs from all devices**, above the Event log section. The ZIP is also in the Files app under On My iPhone › ShareCompute Worker › logs |
+
+It is the same ZIP everywhere. Each device's own log is under `devices/<node>/`, and `contents.json`
+says which devices answered. A phone that disconnected before the end, or that runs an app built
+before this feature, is listed there with the reason and its log is missing. Use **Export log** or
+**Share event log** on that phone as before. The exchange runs after `report.json` is final, so it
+can never change a result. The laptop waits at most 30 s for the phones' logs, then up to 60 s for each phone to save the ZIP.
+The phones keep only the newest ZIP. The ZIP carries no pairing code, token or key.
+
 ## What a run measures
 
 Three physical runs could not say which build produced them, and F42's failure cannot be explained

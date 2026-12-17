@@ -35,7 +35,7 @@ struct ComputeWorkerApp: App {
                         Text("Repeat tests with the same model reuse it instead of uploading again.")
                         Button("Clear cached model data", role: .destructive) { model.clearCache() }
                     }
-                    EventLogSection()
+                    EventLogSection(allLogs: model.allLogsURL)
                 }.navigationTitle("ShareCompute")
             }
             .sheet(isPresented: $scanning) {

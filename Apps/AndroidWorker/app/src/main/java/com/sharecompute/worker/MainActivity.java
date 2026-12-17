@@ -19,6 +19,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private EditText code;
     private TextView status;
     private TextView cached;
+    private Button shareAll;
+    private TextView bundleHelp;
     private Camera camera;
     private SurfaceView preview;
     private boolean scanning;
@@ -43,6 +45,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         clear.setOnClickListener(v->{ EventLog.event("clear_cache_tapped"); long freed=WeightCache.clear(this); refreshCache(); status.setText("Cleared "+(freed/1048576)+" MiB. The next test uploads the model again."); });
         Button export=new Button(this); export.setText("Export log"); layout.addView(export); export.setOnClickListener(v->exportLog());
         TextView exportHelp=new TextView(this); exportHelp.setText("Opens the share sheet so you can send the log to the person helping you. The pairing code is left out of it."); layout.addView(exportHelp);
+        shareAll=new Button(this); shareAll.setText("Share all devices' logs"); layout.addView(shareAll); shareAll.setOnClickListener(v->shareBundle());
+        bundleHelp=new TextView(this); layout.addView(bundleHelp); refreshBundle();
         status=new TextView(this); status.setTextSize(18); layout.addView(status); WorkerService.observe(this::showStatus);
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v,insets)->{layout.setPadding(28,28+insets.getSystemWindowInsetTop(),28,28+insets.getSystemWindowInsetBottom());return insets;});
     }
@@ -82,10 +86,29 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         } catch(Exception e) { EventLog.event("export_failed","cause",EventLog.cause(e)); status.setText("Could not prepare the log: "+e.getMessage()); }
     }
     // Status arrives as runs start, progress and end, so the cache total follows each run without its own timer.
-    private void showStatus(String message) { if(status!=null) status.setText(message); refreshCache(); }
+    private void showStatus(String message) { if(status!=null) status.setText(message); refreshCache(); refreshBundle(); }
+    // At the end of each test the laptop sends every phone one ZIP of all three devices' logs (WorkerSession.shareLogs).
+    private void refreshBundle() {
+        if(shareAll==null) return;
+        java.io.File file=WorkerSession.latestBundle(this); shareAll.setEnabled(file!=null);
+        bundleHelp.setText(file==null ? "After a test, the laptop sends this phone one ZIP with the report and the logs of the laptop, this phone and the iPhone. It appears here when the test ends."
+            : "One ZIP from the last test ("+(file.length()/1024)+" KiB): the report and the logs of all three devices. The same ZIP is on the laptop and the iPhone.");
+    }
+    private void shareBundle() {
+        java.io.File file=WorkerSession.latestBundle(this);
+        if(file==null) { refreshBundle(); return; }
+        EventLog.event("bundle_share_tapped","bytes",file.length());
+        try {
+            Uri uri=LogProvider.uriFor(this,file);
+            Intent send=new Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM,uri).putExtra(Intent.EXTRA_SUBJECT,"ShareCompute logs from all devices")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri("logs",uri));
+            startActivity(Intent.createChooser(send,"Send all devices' logs to…").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch(Exception e) { EventLog.event("bundle_share_failed","cause",EventLog.cause(e)); status.setText("Could not share the logs: "+e.getMessage()); }
+    }
     private void refreshCache() { if(cached!=null) cached.setText("Cached model data: "+(WeightCache.bytes(this)/1048576)+" MiB. Repeat tests with the same model reuse it."); }
     @Override public void onTrimMemory(int level) {super.onTrimMemory(level);EventLog.event("trim_memory","who","activity","level",EventLog.trimLevel(level));}
-    @Override protected void onStart() {super.onStart();EventLog.event("activity_start");WorkerService.observe(this::showStatus);refreshCache();}
+    @Override protected void onStart() {super.onStart();EventLog.event("activity_start");WorkerService.observe(this::showStatus);refreshCache();refreshBundle();}
     // The worker service keeps computing in the background; only the camera is released here.
     @Override protected void onStop() {super.onStop();EventLog.event("activity_stop");WorkerService.observe(null);releaseCamera();}
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants) {

@@ -13,7 +13,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Outbound pinned TLS only. The native RPC listener never leaves loopback. */
 final class WorkerSession {
-    interface Listener { void update(String message); void ended(String message); }
+    interface Listener { void update(String message); void ended(String message); void bundle(File file); }
+    private final android.content.Context context;
     private final JSONObject pair;
     private final Listener listener;
     private final int port;
@@ -23,7 +24,15 @@ final class WorkerSession {
     private final Semaphore channels = new Semaphore(4);
     private volatile boolean closed;
     private volatile long joined;
-    WorkerSession(JSONObject pair, int port, Listener listener) { this.pair=pair; this.port=port; this.listener=listener; }
+    WorkerSession(android.content.Context context, JSONObject pair, int port, Listener listener) { this.context=context.getApplicationContext(); this.pair=pair; this.port=port; this.listener=listener; }
+    /** Where the bundle of every device's logs from the last run is kept (one file; LogProvider serves it). */
+    static File bundleFolder(android.content.Context c) { return new File(new File(c.getFilesDir(), "logs"), "bundle"); }
+    /** The newest saved bundle, or null when no run has sent one yet. */
+    static File latestBundle(android.content.Context c) {
+        File[] files=bundleFolder(c).listFiles((d,n)->n.startsWith("sharecompute-all-logs-") && n.endsWith(".zip"));
+        if(files==null || files.length==0) return null;
+        Arrays.sort(files,(a,b)->b.getName().compareTo(a.getName())); return files[0];
+    }
     /** The ShareCompute commit the native runtime was built from; "unknown" when it cannot say. */
     static String nativeBuild() {
         try { String b=NativeWorker.buildCommit(); return b==null || b.isEmpty() ? "unknown" : b; } catch(Throwable t) { return "unknown"; }
@@ -100,6 +109,8 @@ final class WorkerSession {
             },0,500,TimeUnit.MILLISECONDS);
             while(!closed) {
                 JSONObject msg=line(in); String channel=msg.optString("channel");
+                // End of the run: the laptop asks for this phone's log and sends back every device's (shareLogs).
+                if(msg.optString("op").equals("logs") && channel.matches("[0-9a-f]{32}")) { pool.execute(()->shareLogs(channel)); continue; }
                 if(!msg.optString("op").equals("open") || !channel.matches("[0-9a-f]{32}") || !channels.tryAcquire()) throw new IOException("Invalid tunnel request");
                 EventLog.event("channel_open","ch",channel.substring(0,8),"open",4-channels.availablePermits());
                 pool.execute(()->tunnel(channel));
@@ -124,6 +135,44 @@ final class WorkerSession {
             if(!closed) fail("tunnel "+ch,e);
         }
         finally { if(local!=null) {close(local);sockets.remove(local);} if(remote!=null) {close(remote);sockets.remove(remote);} channels.release(); }
+    }
+    /**
+     * The phone's half of the end-of-run log exchange: send this phone's log (the same file Export log makes),
+     * then save the zip of every device's logs that the laptop sends back. A failure here only means a
+     * missing log, so it is logged and never ends the session.
+     */
+    private void shareLogs(String id) {
+        SSLSocket s=null; final String ch=id.substring(0,8); final long began=System.nanoTime();
+        try {
+            File mine=EventLog.export(context);
+            s=connect(); BufferedInputStream in=new BufferedInputStream(s.getInputStream()); OutputStream out=s.getOutputStream();
+            send(out,hello("logs").put("channel",id));
+            if(!line(in).optBoolean("ok")) throw new IOException("Log exchange rejected");
+            s.setSoTimeout(30000);
+            long size=mine.length(); byte[] b=new byte[65536];
+            send(out,new JSONObject().put("op","log").put("name",mine.getName()).put("size",size));
+            try(InputStream f=new FileInputStream(mine)) {
+                long left=size; int n;
+                while(left>0 && (n=f.read(b,0,(int)Math.min(b.length,left)))!=-1) { out.write(b,0,n); left-=n; }
+                if(left>0) throw new EOFException("Log shrank while sending");
+            }
+            out.flush();
+            JSONObject head=line(in); long total=head.optLong("size",-1);
+            if(!head.optString("op").equals("bundle") || total<=0 || total>(64L<<20)) throw new IOException("Invalid log bundle");
+            File folder=bundleFolder(context); folder.mkdirs(); File part=new File(folder,"incoming.part");
+            try(OutputStream f=new FileOutputStream(part)) {
+                long left=total;
+                while(left>0) { int n=in.read(b,0,(int)Math.min(b.length,left)); if(n==-1) throw new EOFException("Bundle cut short"); f.write(b,0,n); left-=n; }
+            }
+            java.text.SimpleDateFormat stamp=new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT); stamp.setTimeZone(TimeZone.getTimeZone("UTC"));
+            File done=new File(folder,"sharecompute-all-logs-"+stamp.format(new Date())+".zip");
+            File[] old=folder.listFiles((d,n)->n.endsWith(".zip")); if(old!=null) for(File f:old) f.delete();
+            if(!part.renameTo(done)) throw new IOException("Could not save the bundle");
+            send(out,new JSONObject().put("ok",true));
+            EventLog.event("log_bundle_saved","ch",ch,"ms",(System.nanoTime()-began)/1000000,"sent_bytes",size,"bundle_bytes",total);
+            listener.bundle(done);
+        } catch(Exception e) { EventLog.event("log_exchange_failed","ch",ch,"ms",(System.nanoTime()-began)/1000000,"cause",EventLog.cause(e)); }
+        finally { if(s!=null) { close(s); sockets.remove(s); } }
     }
     private static void copy(InputStream in,OutputStream out,AtomicLong count) throws IOException { byte[] b=new byte[65536]; int n; while((n=in.read(b))!=-1) {out.write(b,0,n);out.flush();count.addAndGet(n);} }
     private static void close(Socket s) { try {s.close();} catch(IOException ignored) {} }

@@ -61,6 +61,13 @@ def main():
                 report = json.loads((a.out/'report.json').read_text())
                 assert report['status'] == 'PASS' and not report['physical_devices']
                 assert report['workers']['iphone']['platform'] == 'ios' and report['workers']['iphone']['simulator']
+                # The end-of-run log exchange, run by the real iOS app: it sent its log and kept the bundle of all.
+                sent = report['device_logs']['iphone']
+                assert sent['received'] and sent['bytes'] > 0 and (a.out / sent['file']).stat().st_size == sent['bytes'], sent
+                deadline = time.monotonic() + 15
+                while b'SC_IOS saved the all-device log bundle' not in (a.out/'ios-app.log').read_bytes():
+                    if time.monotonic() > deadline: raise RuntimeError('The iOS app did not save the log bundle')
+                    time.sleep(.2)
             finally:
                 if app.poll() is None: app.terminate(); app.wait(timeout=10)
     finally:

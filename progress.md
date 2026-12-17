@@ -1057,3 +1057,12 @@ Operator asked to try the three R&D items that can start in the container. All l
 - **E1:** `llama-timing.patch`, `compute_ns` in every worker's heartbeat (laptop, Android, iOS), `SC_T` markers and `token_ms` in the probe, kernel RTT sampling and `node_timing` in `report.json`. `verify_split_runtime.py` now asserts it.
 - Tests: `test_split_cluster.py` 90 OK, `test_split_launcher.py` 14 OK, the full `verify_split_runtime.py` gate passed on the new build. Android and iOS changes not compiled here (no SDK, no Swift); CI builds them. Windows RTT path untested until CI.
 - **Not done:** any physical run; the ARM half of E4; shipping AVX2 behind a CPU check; a kit switch for backend sampling.
+
+## 2026-12-17 — All-device log bundle; PR #55 merged up to main
+
+Operator asked that every device's logs be downloadable from any one device, from whichever device they choose.
+
+- **PR #55:** merged main into its branch. Its findings became F57 (first physical CPU reports) and F58 (ARM compiler flags), because #56 already holds F56. F56 got an addendum: F57 shows the laptop has AVX2.
+- **Log bundle:** after `report.json` is final, the coordinator sends each connected worker `{"op":"logs"}`. The worker opens a solicited `logs` connection (pinned TLS, node token), uploads its own log, and receives `bundle_logs`'s ZIP: report, events, laptop logs, `devices/<node>/`, `contents.json`. Laptop: **Download all logs**. Android: **Share all devices' logs**. iPhone: **Share logs from all devices**. The ZIP never includes the pairing folder or keys (tested).
+- Tests: `test_split_cluster.py` 92 OK (two new), `test_split_launcher.py` 14 OK (export test extended), the full `verify_split_runtime.py` gate passed with the new device-logs check, including worker death. Android `javac -Xlint:all` clean against Robolectric's android-all 14 jar (no SDK here). Swift not compiled here; CI's iOS simulator job now asserts the app sent its log and saved the bundle.
+- **Not done:** any physical run. An app installed before this change does not answer and its log is listed as missing.
