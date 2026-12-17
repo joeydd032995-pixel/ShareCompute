@@ -30,3 +30,6 @@ dist/
 .gradle/
 .cxx/
 build-stamp.json
+
+# Rewritten by the pair-programming plugin after every turn
+.pair-programming-session.md
