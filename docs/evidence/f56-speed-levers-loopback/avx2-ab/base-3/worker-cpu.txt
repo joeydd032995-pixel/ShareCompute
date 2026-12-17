@@ -1,0 +1,6 @@
+SC_WORKER build=f8049be92ee4cc598b46ffbd3560679a208b2948 runtime=4da6337767f973e2b4d0797e5b323d77d8565e4a budget_mib=2048 threads=2 cache=off
+SC_CPU compiled=none hardware=avx,avx2,fma,f16c,bmi2
+SC_WORKER build=f8049be92ee4cc598b46ffbd3560679a208b2948 runtime=4da6337767f973e2b4d0797e5b323d77d8565e4a budget_mib=1536 threads=2 cache=off
+SC_CPU compiled=none hardware=avx,avx2,fma,f16c,bmi2
+SC_WORKER build=f8049be92ee4cc598b46ffbd3560679a208b2948 runtime=4da6337767f973e2b4d0797e5b323d77d8565e4a budget_mib=768 threads=2 cache=off
+SC_CPU compiled=none hardware=avx,avx2,fma,f16c,bmi2

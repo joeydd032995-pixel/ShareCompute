@@ -34,6 +34,9 @@ PROMPT = 'The capital of France is'
 CORE_STATS = ('allocated_bytes', 'peak_bytes', 'graph_calls')
 # Weight-cache counters. Optional on the wire so a phone app built before the cache still joins.
 CACHE_STATS = ('cache_hit_bytes', 'cache_stored_bytes', 'cache_rejected')
+# Time spent computing graphs (llama-timing.patch). Optional for the same reason: an app built before it still joins,
+# and its report then says it did not report compute time rather than claiming zero.
+TIMING_STATS = ('compute_ns',)
 
 def cache_delta(before, after):
     """Cache activity during one run. Phone workers outlive runs, so their counters are cumulative."""
@@ -56,6 +59,16 @@ def observe_nodes(watch, now, nodes):
         watch.stamps[node] = arrived
         stats = record['stats']
         watch.observe(arrived, node, 'cache', hit=stats['cache_hit_bytes'], stored=stats['cache_stored_bytes'])
+
+def observe_timing(timing, seen, wall, nodes):
+    """Feed `timing` each node's newest heartbeat snapshot (stamped with its arrival) and its tunnels' RTT."""
+    for node, record in nodes.items():
+        arrived = record.get('stats_wall')
+        if arrived is not None and seen.get(node) != arrived:
+            seen[node] = arrived; stats = record['stats']
+            timing.observe_stats(arrived, node, stats['graph_calls'], stats.get('compute_ns', 0))
+        for channel, sock in list(record.get('sockets', {}).items()):
+            timing.observe_rtt(wall, node, channel, run_log.tcp_rtt_ms(sock))
 
 def private_json(path, obj):
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -213,7 +226,8 @@ class Relay:
                     raise ValueError('Runtime or memory budget mismatch')
                 control = True
                 record = {'writer': writer, 'hello': hello, 'peer': writer.get_extra_info('peername')[0],
-                          'stats': dict.fromkeys(CORE_STATS + CACHE_STATS, 0), 'stats_at': None, 'bytes': [0, 0]}
+                          'stats': dict.fromkeys(CORE_STATS + CACHE_STATS + TIMING_STATS, 0), 'stats_at': None,
+                          'stats_wall': None, 'reports_compute': False, 'sockets': {}, 'bytes': [0, 0]}
                 self.nodes[node] = record
                 listener = await asyncio.start_server(lambda r, w: self.forward(node, r, w), '127.0.0.1', 0)
                 self.listeners.append(listener)
@@ -228,9 +242,10 @@ class Relay:
                 while True:
                     message = await receive(reader)
                     if message.get('op') != 'stats': raise ValueError('Expected telemetry heartbeat')
-                    stats = {k: message.get(k) for k in CORE_STATS} | {k: message.get(k, 0) for k in CACHE_STATS}
+                    stats = {k: message.get(k) for k in CORE_STATS} | {k: message.get(k, 0) for k in CACHE_STATS + TIMING_STATS}
                     if any(type(v) is not int or v < 0 for v in stats.values()): raise ValueError('Invalid telemetry')
-                    record['stats'] = stats; record['stats_at'] = time.monotonic()
+                    record['stats'] = stats; record['stats_at'] = time.monotonic(); record['stats_wall'] = time.time()
+                    record['reports_compute'] = 'compute_ns' in message
             elif kind == 'data':
                 channel = hello.get('channel')
                 if not isinstance(channel, str): raise ValueError('Invalid channel')
@@ -265,11 +280,15 @@ class Relay:
             future = asyncio.get_running_loop().create_future(); self.pending[key] = future
             await send(self.nodes[node]['writer'], {'op': 'open', 'channel': channel})
             remote_reader, remote_writer, completed = await asyncio.wait_for(future, 10)
+            # Kept while the tunnel is open so the coordinator can read its kernel RTT (run_log.tcp_rtt_ms).
+            sock = remote_writer.get_extra_info('socket')
+            if sock is not None: self.nodes[node]['sockets'][channel] = sock
             await bridge((reader, writer), (remote_reader, remote_writer), self.nodes[node]['bytes'])
         except asyncio.CancelledError: raise
         except Exception as e: self.fail(f'{node} tunnel failed: {e}')
         finally:
             self.pending.pop(key, None)
+            if node in self.nodes: self.nodes[node]['sockets'].pop(channel, None)
             if completed: completed.set()
             await close(writer); self.writers.discard(writer); self.tasks.discard(task)
 
@@ -638,6 +657,7 @@ async def run_coordinator(a):
             report['baseline_source'] = 'local-run'
         before = {n: relay.nodes[n]['stats']['graph_calls'] for n in NODES}
         cache_before = {n: dict(relay.nodes[n]['stats']) for n in NODES}
+        timing = run_log.NodeTiming(); timing_seen = {}
         if a.kill_worker:
             if a.kill_worker not in workers: raise ValueError('Fault target is not a locally managed worker')
             async def inject():
@@ -650,8 +670,9 @@ async def run_coordinator(a):
         cfg['shares'] = [config['nodes'][n]['budget_mib'] for n in NODES]
         held = dict.fromkeys(NODES, 0)
         watching = True
+        timing_on = True
         async def sample():
-            nonlocal watching
+            nonlocal watching, timing_on
             while True:
                 for n in NODES: held[n] = max(held[n], relay.nodes[n]['stats']['allocated_bytes'])
                 if watching:
@@ -659,6 +680,10 @@ async def run_coordinator(a):
                     try: observe_nodes(watch, timeline.clock(), relay.nodes)
                     except Exception as e:
                         watching = False; events.event('transfer_watch_error', error=f'{type(e).__name__}: {e}')
+                if timing_on:
+                    try: observe_timing(timing, timing_seen, time.time(), relay.nodes)
+                    except Exception as e:
+                        timing_on = False; events.event('node_timing_error', error=f'{type(e).__name__}: {e}')
                 await asyncio.sleep(.1)
         sampler = asyncio.create_task(sample()); generated = False
         try:
@@ -678,6 +703,12 @@ async def run_coordinator(a):
             report['workers'][n]['cache'] = cache_delta(cache_before[n], relay.nodes[n]['stats'])
             report['workers'][n]['run_allocated_bytes'] = held[n]
         report['generation'] = result; report['matches_baseline'] = True; report['model_sha256'] = model_sha256
+        try:
+            observe_timing(timing, timing_seen, time.time(), relay.nodes) # the snapshot the settle brought in
+            report['node_timing'] = timing.summary(
+                {n: (cache_before[n]['graph_calls'], cache_before[n].get('compute_ns', 0)) for n in NODES},
+                run_log.probe_markers(log), result.get('token_ms'), {n: relay.nodes[n]['reports_compute'] for n in NODES})
+        except Exception as e: events.event('node_timing_error', error=f'{type(e).__name__}: {e}')
         report['capacity'] = capacity_summary(report['workers'], model_bytes)
         if report['capacity']['exceeds_largest_worker_budget']: report['capacity_note'] = CAPACITY_NOTE
         report['status'] = 'PASS'

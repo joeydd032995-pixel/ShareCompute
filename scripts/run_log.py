@@ -274,3 +274,124 @@ class TransferWatch:
                           'resolution_ms': round(item['gap'] * 1000, 1), 'first_step': step,
                           'first_step_share': round(step / total, 3), **moved})
         return sorted(found, key=lambda entry: entry['began'])
+
+# Kernel round-trip estimate for one TCP socket (E1/E2 of the speed report): the smoothed RTT the
+# laptop's own TCP stack keeps from the ACKs of the data it sends, so it needs nothing from the phone.
+# Linux: getsockopt(TCP_INFO), tcpi_rtt (microseconds) at byte 68 of struct tcp_info.
+# Windows: WSAIoctl(SIO_TCP_INFO) version 0, TCP_INFO_v0.RttUs at byte 20.
+_SIO_TCP_INFO = 0xD8000027
+
+def tcp_rtt_ms(sock):
+    """The socket's smoothed RTT in milliseconds, or None where it cannot be read."""
+    try:
+        if sys.platform.startswith('linux'):
+            import socket, struct
+            raw = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 104)
+            return struct.unpack_from('I', raw, 68)[0] / 1000 if len(raw) >= 72 else None
+        if sys.platform == 'win32':
+            import ctypes, ctypes.wintypes as w
+            version = w.DWORD(0); info = (ctypes.c_ubyte * 256)(); got = w.DWORD(0)
+            ws2 = ctypes.windll.ws2_32
+            ws2.WSAIoctl.argtypes = [ctypes.c_size_t, w.DWORD, ctypes.c_void_p, w.DWORD, ctypes.c_void_p, w.DWORD,
+                                     ctypes.POINTER(w.DWORD), ctypes.c_void_p, ctypes.c_void_p]
+            if ws2.WSAIoctl(sock.fileno(), _SIO_TCP_INFO, ctypes.byref(version), 4, info, 256,
+                            ctypes.byref(got), None, None) != 0 or got.value < 24:
+                return None
+            return int.from_bytes(bytes(info[20:24]), 'little') / 1000
+    except Exception:
+        return None
+    return None
+
+def _spread(values):
+    if not values: return None
+    v = sorted(values)
+    pick = lambda q: v[min(len(v) - 1, int(q * (len(v) - 1) + 0.5))]
+    return {'n': len(v), 'min': round(v[0], 3), 'median': round(pick(.5), 3), 'p90': round(pick(.9), 3),
+            'max': round(v[-1], 3)}
+
+def probe_markers(log):
+    """The probe's SC_T wall-clock markers: prefill start and end, and the first and last decode step."""
+    marks = {}
+    for line in log.splitlines():
+        part = line.split()
+        if len(part) >= 3 and part[0] == 'SC_T':
+            try: at = float(part[-1])
+            except ValueError: continue
+            name = part[1]
+            if name in ('prefill_start', 'prefill_end'): marks[name] = at
+            elif name == 'dec_start': marks.setdefault('decode_start', at)
+            elif name == 'dec_end': marks['decode_end'] = at
+    return marks
+
+class NodeTiming:
+    """Where one generated token's time goes, per node (speed experiment E1).
+
+    Two sources, both sampled by the coordinator on wall-clock time so the probe's SC_T markers line up:
+
+    * The workers' cumulative `graph_calls` and `compute_ns` (llama-timing.patch: time inside
+      ggml_backend_graph_compute, no network). Both arrive in the same heartbeat snapshot, so the ratio
+      of their changes over any window is exact however coarse the 250-500 ms heartbeat is. The decode
+      window starts at the first snapshot taken after the prefill ended and after the prefill graph was
+      counted, so the prefill graph, which processes the whole prompt, is not in the per-graph mean.
+    * The kernel's smoothed RTT on each of the node's tunnel sockets (`tcp_rtt_ms`). Several tunnels can
+      be open and an idle one keeps its old estimate, so the socket whose estimate changed most often
+      inside the window is taken as the one carrying the decode.
+
+    Absent data is reported as absent: an app built before `compute_ns` reports `compute_reported: false`.
+    """
+    def __init__(self):
+        self.stats = {}; self.rtt = {}
+
+    def observe_stats(self, wall, node, graph_calls, compute_ns):
+        # Every heartbeat, even one whose counters did not move: the first one after the prefill ended is
+        # where the decode window starts. The caller passes each arrival once (observe_timing).
+        self.stats.setdefault(node, []).append((wall, graph_calls, compute_ns))
+
+    def observe_rtt(self, wall, node, key, ms):
+        if ms is not None: self.rtt.setdefault(node, {}).setdefault(key, []).append((wall, ms))
+
+    def _rtt(self, node, began, ended):
+        best = None
+        for points in self.rtt.get(node, {}).values():
+            inside = [ms for at, ms in points if began <= at <= ended]
+            changes = sum(1 for a, b in zip(inside, inside[1:]) if a != b)
+            if inside and (best is None or changes > best[0]): best = (changes, inside)
+        return _spread(best[1]) if best else None
+
+    def summary(self, before, markers, token_ms, reported):
+        """`before`: each node's (graph_calls, compute_ns) when the split began; `reported`: whether its
+        heartbeats carry compute_ns at all; `token_ms`: the probe's per-token times (decode call through the sampled token)."""
+        nodes = {}
+        start, end = markers.get('prefill_end'), markers.get('decode_end')
+        for node, (graphs0, compute0) in before.items():
+            series = self.stats.get(node, [])
+            entry = {'compute_reported': bool(reported.get(node))}
+            if series:
+                last = series[-1]
+                entry['run_graphs'] = last[1] - graphs0
+                if entry['compute_reported']: entry['run_compute_ms'] = round((last[2] - compute0) / 1e6, 1)
+                if entry['compute_reported'] and start is not None:
+                    first = next((s for s in series if s[0] >= start and s[1] > graphs0), None)
+                    if first and last[1] > first[1]:
+                        graphs = last[1] - first[1]
+                        entry['decode_graphs'] = graphs
+                        entry['decode_compute_ms_per_graph'] = round((last[2] - first[2]) / graphs / 1e6, 2)
+            if start is not None and end is not None:
+                entry['decode_rtt_ms'] = self._rtt(node, start, end)
+            if markers.get('prefill_start') is not None:
+                entry['load_rtt_ms'] = self._rtt(node, float('-inf'), markers['prefill_start'])
+            nodes[node] = entry
+        steps = sorted(token_ms or [])
+        out = {'nodes': nodes, 'token_ms': _spread(steps)}
+        per_graph = [n.get('decode_compute_ms_per_graph') for n in nodes.values()]
+        if steps and per_graph and all(v is not None for v in per_graph):
+            median = out['token_ms']['median']
+            compute = round(sum(per_graph), 2)
+            # One graph per node per token is the layer split's shape (F49); the share is an estimate
+            # under that assumption, and `run_graphs` lets a reader check it.
+            out['decode_token'] = {'median_token_ms': median, 'workers_compute_ms': compute,
+                                   'other_ms': round(median - compute, 2),
+                                   'other_share': round((median - compute) / median, 3) if median else None,
+                                   'note': 'other = network, relay, TLS and the probe itself (client-side graph '
+                                           'and sampling); assumes one graph per node per token'}
+        return out

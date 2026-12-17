@@ -17,10 +17,11 @@ int main(int argc, char ** argv) {
     std::thread([] {
         for (;;) {
             printf("SC_STATS {\"allocated_bytes\":%llu,\"peak_bytes\":%llu,\"graph_calls\":%llu,"
-                   "\"cache_hit_bytes\":%llu,\"cache_stored_bytes\":%llu,\"cache_rejected\":%llu}\n",
+                   "\"cache_hit_bytes\":%llu,\"cache_stored_bytes\":%llu,\"cache_rejected\":%llu,\"compute_ns\":%llu}\n",
                 (unsigned long long)sc_worker_allocated(), (unsigned long long)sc_worker_peak(),
                 (unsigned long long)sc_worker_graphs(), (unsigned long long)sc_worker_cache_hit_bytes(),
-                (unsigned long long)sc_worker_cache_stored_bytes(), (unsigned long long)sc_worker_cache_rejected());
+                (unsigned long long)sc_worker_cache_stored_bytes(), (unsigned long long)sc_worker_cache_rejected(),
+                (unsigned long long)sc_worker_compute_ns());
             fflush(stdout);
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
