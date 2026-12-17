@@ -561,7 +561,8 @@ final class WorkerModel: ObservableObject {
                                                 "peak_bytes": self.peak, "graph_calls": self.graphs,
                                                 "cache_hit_bytes": self.cacheHits,
                                                 "cache_stored_bytes": sc_worker_cache_stored_bytes(),
-                                                "cache_rejected": sc_worker_cache_rejected()])
+                                                "cache_rejected": sc_worker_cache_rejected(),
+                                                "compute_ns": sc_worker_compute_ns()])
                     let sleepStarted = Date()
                     try await Task.sleep(nanoseconds: 500_000_000)
                     self.notePulse(send: sleepStarted.timeIntervalSince(sendStarted),

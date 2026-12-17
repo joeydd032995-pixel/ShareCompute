@@ -1047,3 +1047,13 @@ Operator target: 10-20 tok/s (the split runs at about 1.2-1.4). Merged as PR #49
 - **F53 (measured in a Linux container):** 3B Q4_K_M +3.8% perplexity against Q8_0; OLMoE level on MMLU and HellaSwag but 29-33% on a 55-problem HumanEval subset against 58%; Coder 1.5B 72.7% with a chat template. Mistakes along the way, recorded so they are not repeated: ARC with a large batch ran out of memory (exit 137); two memory-heavy jobs at once restarted the container; a `-march=native` build gave `????` from the Coder Q8_0 file and later died with "Illegal instruction" on a different host; raw completion scored Granite 0/55 where its chat template scored 24/55. The container was recycled several times, killing background jobs; the queue was made resumable.
 - **F54 (loopback only):** `coder` and `qwen3b-q4` profiles, references recorded on Linux, three-worker loopback PASS for both, 80 and 14 unit tests OK, CI run 39830868791 green.
 - **Not done:** any physical run of the new profiles; per-node timing; Wi-Fi round trips; backend sampling over RPC; the 3B Q8_0 full chat HumanEval; the 3B Q4_K_M code test; OLMoE Q3_K_M.
+
+## 2026-12-17 — F56: three speed experiments on loopback (E3, E4 x86, E1 instrumentation)
+
+Operator asked to try the three R&D items that can start in the container. All loopback, Coder 1.5B Q8_0, evidence in `docs/evidence/f56-speed-levers-loopback/`.
+
+- **E3:** the pinned backend sampler still fetches the full logits row (0.608 MB a token) plus the token (+2 turns a token). A probe-side sampler that clears `data->logits` takes the last link to 0.000 MB a token, tokens equal. Opt-in.
+- **E4 (x86):** `--x86-avx2` decodes 2.6-2.8x faster across three alternating pairs, all PASS against the pinned reference. Not shipped.
+- **E1:** `llama-timing.patch`, `compute_ns` in every worker's heartbeat (laptop, Android, iOS), `SC_T` markers and `token_ms` in the probe, kernel RTT sampling and `node_timing` in `report.json`. `verify_split_runtime.py` now asserts it.
+- Tests: `test_split_cluster.py` 90 OK, `test_split_launcher.py` 14 OK, the full `verify_split_runtime.py` gate passed on the new build. Android and iOS changes not compiled here (no SDK, no Swift); CI builds them. Windows RTT path untested until CI.
+- **Not done:** any physical run; the ARM half of E4; shipping AVX2 behind a CPU check; a kit switch for backend sampling.

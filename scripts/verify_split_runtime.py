@@ -23,12 +23,26 @@ def main():
         assert result.returncode == expected, (name, result.returncode)
         assert report['status'] == ('PASS' if expected == 0 else 'FAIL'), report
         assert not report['physical_devices']
+        if name == 'success': verify_timing(report)
         if name == 'worker-death': assert report.get('fault_trigger', {}).get('graph_calls_before_kill', 0) > 0, report
         if name == 'memory-refusal':
             logs = '\n'.join(p.read_text(encoding='utf-8') for p in out.glob('*-worker.log'))
             assert 'buffer budget exceeded' in logs, logs[-2000:]
         print(f'VERIFIED {name}', flush=True)
     verify_cache(base, a.out)
+
+def verify_timing(report):
+    """Per-node compute (llama-timing.patch) and the kernel RTT of each tunnel, read on this OS (E1)."""
+    timing = report['node_timing']
+    assert len(report['generation']['token_ms']) == len(report['generation']['token_ids']) - 1, report['generation']
+    for node, entry in timing['nodes'].items():
+        assert entry['compute_reported'] and entry['run_graphs'] > 0, (node, entry)
+        assert entry['decode_graphs'] > 0 and entry['decode_compute_ms_per_graph'] > 0, (node, entry)
+        rtt = entry['decode_rtt_ms']
+        assert rtt and rtt['n'] > 0 and 0 <= rtt['min'] <= rtt['max'] < 1000, (node, rtt)
+    assert timing['decode_token']['median_token_ms'] > 0, timing
+    print('VERIFIED node-timing ' + ', '.join(f"{n} {e['decode_compute_ms_per_graph']} ms/graph rtt {e['decode_rtt_ms']['median']} ms"
+                                             for n, e in timing['nodes'].items()), flush=True)
 
 def run_split(base, out, *args):
     result = subprocess.run(base + ['--out', str(out), '--tokens', '16', *args], timeout=720)

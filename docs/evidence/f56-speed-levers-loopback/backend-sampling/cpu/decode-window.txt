@@ -1,0 +1,4 @@
+backend-sampling/cpu steps 13 window s 6.08 s/token 0.47
+  link1: c2s 0.009 MB/token  s2c 0.006 MB/token  turns 2.0/token  turns_global 2.0/token
+  link2: c2s 0.009 MB/token  s2c 0.006 MB/token  turns 1.9/token  turns_global 1.9/token
+  link3: c2s 0.008 MB/token  s2c 0.608 MB/token  turns 1.9/token  turns_global 1.9/token

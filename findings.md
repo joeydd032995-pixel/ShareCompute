@@ -3799,10 +3799,78 @@ Two back-to-back runs of the `coder` profile (F54) on the operator's laptop, And
 
 **Consequence:** 10-20 tok/s is not reachable by shrinking the model alone: the 1.5B model is only about 15-25% faster than the 3B on the same devices, and the added 0.4 s a token over loopback is the number to attack. The next cheap measurements are the ones F52 ranked: per-node compute timing and Wi-Fi RTT, then backend sampling over RPC, then the phone compile flags. A cold-path saving beyond what concurrency gave needs the shared bottleneck found first.
 
+## F56 — On loopback, the pinned backend sampler still returns the full logits row, a 30-line sampler in the probe removes it with equal tokens, AVX2 makes every x86 stage about 2.8× faster with equal tokens, and per-node compute time is now in `report.json`
 
-## F56 — The first CPU reports from the physical devices show both phones' native runtimes built for plain NEON while their CPUs report dotprod (Android) and dotprod plus i8mm (iPhone), and the laptop's A9-9420e reports AVX2; the Coder 1.5B split passes twice at about 1.5 tok/s
+Three of F52's ranked experiments, all in a 4-core Linux x86-64 container over loopback, Qwen2.5-Coder 1.5B Q8_0
+split 6 / 13 / 10 layers, 16 greedy tokens of the project prompt. Evidence: `docs/evidence/f56-speed-levers-loopback/`.
 
-Two back-to-back runs of the `coder` profile (F54) on the operator's laptop (AMD A9-9420e, 2 cores, 3,973 MiB), Android phone (moto g 5G 2024) and iPhone (iPhone17,5), kit commit `936c69b` (the merge of PR #54, the first build that prints a CPU report), all five components on that one commit, `complete: true` (`docs/evidence/physical-f56-cpu-report/`). Both PASS against `native/split/reference-coder.json` with the same 16 tokens as F55 (" Paris. Paris is the largest city in France and is the cultural, economic,"), `matches_baseline: true`, 0 cache rejections. Layers 6 / 13 / 10 (0-5 laptop, 6-18 Android, 19-28 iPhone with the output layer).
+**1. Backend sampling (E3): the pinned code does not remove the logits return; it adds a fetch.** Through the F49
+counting proxies, the last link carried 0.608 MB a token back with CPU sampling (1.9 turns a token) and the same
+0.608 MB with `SC_BACKEND_SAMPLING=1`, at 3.8 turns a token. The cause, read in the pinned source: the greedy
+backend sampler sets only `data->sampled` (`src/llama-sampler.cpp:1076-1090`), and `build_sampling` starts every
+sampler with `data.logits` set to the row's logits view and, if it is still set afterwards, registers it as an
+output (`src/llama-graph.cpp:3836-3869`); `copy_tensor_async_rows` then fetches it to the host
+(`src/llama-context.cpp:2034`) next to the 4-byte token (`:2033`). So each token cost the whole row plus one more
+round trip. `native/split/probe.cpp` now appends a stateless sampler after greedy (`sc-drop-logits`, public
+`llama_sampler_i` interface, no llama.cpp patch) whose `backend_apply` clears `data->logits`. With it the last
+link carried **0.000 MB a token** (1,418 bytes for the whole run, against 9,725,258) at 1.9 turns, and the 16
+tokens equal `native/split/reference-coder.json`. `SC_KEEP_LOGITS=1` restores the pinned behaviour as a control.
+Backend sampling stays opt-in (`backend_sampling` in the probe config or `SC_BACKEND_SAMPLING=1`).
+
+**2. Compile flags (E4, x86 half): AVX2 is about 2.6-2.8× faster and the tokens did not change.** Three
+alternating runs each of the shipping build (`compiled=none`) and `build_split_runtime.py --x86-avx2`
+(`compiled=avx,avx2,fma,f16c,bmi2`), all `PASS` against the pinned reference: decode 7.82-7.92 s against
+2.78-3.09 s, median token 493-510 ms against 177-185 ms, per decode graph laptop 87-90 → 31-34 ms, android
+190-197 → 65-73 ms, iphone 207-210 → 70-78 ms. E4's go criterion was "≥ ~15% faster, tokens equal, cpuid
+confirms"; on this host all three hold.
+
+**3. Per-node timing (E1 instrumentation) is built and reported.** A fourth carried patch,
+`native/split/llama-timing.patch`, accumulates the nanoseconds a worker spends inside `ggml_backend_graph_compute`
+(`sc_rpc_compute_ns`). The laptop worker reports it as `compute_ns` in `SC_STATS`, and both phone apps add it to
+their heartbeat (optional on the wire, so an older app still joins and is reported `compute_reported: false`). The
+probe prints `SC_T` wall-clock markers and a per-token `token_ms` (decode call through the sampled token:
+`llama_decode` returns before the graph has run, so timing the call alone measured about nothing and put the
+wait in the sampler). The coordinator samples each tunnel's kernel smoothed RTT (`TCP_INFO` on Linux,
+`SIO_TCP_INFO` on Windows) and writes `report.json` `node_timing`: per node `run_graphs`, `run_compute_ms`,
+`decode_compute_ms_per_graph` (exact over the heartbeat window that excludes the prefill graph, because both
+counters arrive in one snapshot), `decode_rtt_ms` and `load_rtt_ms`; and `decode_token`: median token, summed
+worker compute, and the remainder. On loopback the remainder is 3%: 525 ms a token, 508 ms of it compute; each node
+ran 16 graphs for 16 tokens (one prefill, 15 decode), the one-graph-per-node-per-token shape the summary assumes.
+Per layer the iPhone slot is the most expensive (about 21 ms against 15), consistent with it holding the output
+layer.
+
+**Verified:** `runp.sh` arms `cpu`, `keep`, `drop` and `analyze_decode_window.py` (files in the evidence
+directory); the source lines above, read in `.deps/llama-split` at the pin; six `split_cluster.py loopback
+--reference native/split/reference-coder.json` runs; `python3 scripts/test_split_cluster.py` (90 tests, including
+new `NodeTimingTests` and `HeartbeatComputeTests`); `python3 scripts/test_split_launcher.py` (14); and the whole
+`scripts/verify_split_runtime.py` gate on the new build (success, worker death, memory refusal and the four cache
+cases), plus its new `verify_timing` check run against that gate's success report.
+
+**Not verified:** nothing ran on a device or over Wi-Fi, so **no speed gain on the phones or the laptop is
+shown.** The backend-sampling saving is bytes and turns only; on loopback the decode times (7.7, 7.9, 7.7 s) are
+inside the noise, and F52's ~101 ms a token remains a derivation. The AVX2 result is from a Xeon where all three
+"devices" are x86. The phones are ARM and gain nothing from it, so the 2.8× applies at most to the laptop's own
+stage, which is 6 of 28 layers. Whether the operator's laptop has AVX2 is unknown: the physical runs predate the
+`SC_CPU` line, and a build with AVX2 on a CPU without it dies with an illegal instruction. One prompt and 16 tokens
+were checked for token equality, and a longer run could diverge. Token equality under backend sampling was checked
+for greedy only. The ARM half of E4 (`--arm-arch`) was not built. The Android and iOS heartbeat changes were not
+compiled here (no Android SDK, and this container has no Swift toolchain); CI builds both. The Windows
+`SIO_TCP_INFO` path is untested until CI's Windows job runs the gate. On loopback the laptop tunnel's kernel RTT
+median was 7 ms in one run, delayed ACKs and scheduling rather than distance, so `decode_rtt_ms` is an upper-bound
+estimate of the link, not a ping.
+
+**Consequence:** two cheap levers are now ready for a physical A/B, and the next physical run will say where a
+token's time goes. Backend sampling needs the probe-side sampler: enabling the pinned one alone would have cost
+an extra round trip per token for nothing. An AVX2 laptop worker should be shipped only behind a runtime CPU check
+(the worker already reports `hardware=`), never as the only binary. The first question for the next physical run
+is `node_timing.decode_token.other_ms` against the phones' `decode_compute_ms_per_graph`: F55's 0.4 s a token over
+loopback is either in there or in the phones' compute.
+
+**Addendum (F57):** the laptop's AVX2 is no longer unknown. F57's physical CPU report, filed on a branch that reached main after this finding, shows the operator's AMD A9-9420e reporting `avx, avx2, fma, f16c, bmi2` while the shipped kit is built with none of them, so the AVX2 build measured here would run on that laptop. How much faster it is there is unmeasured, and it still belongs behind the runtime CPU check above.
+
+## F57 — The first CPU reports from the physical devices show both phones' native runtimes built for plain NEON while their CPUs report dotprod (Android) and dotprod plus i8mm (iPhone), and the laptop's A9-9420e reports AVX2; the Coder 1.5B split passes twice at about 1.5 tok/s
+
+Two back-to-back runs of the `coder` profile (F54) on the operator's laptop (AMD A9-9420e, 2 cores, 3,973 MiB), Android phone (moto g 5G 2024) and iPhone (iPhone17,5), kit commit `936c69b` (the merge of PR #54, the first build that prints a CPU report), all five components on that one commit, `complete: true` (`docs/evidence/physical-f57-cpu-report/`). Both PASS against `native/split/reference-coder.json` with the same 16 tokens as F55 (" Paris. Paris is the largest city in France and is the cultural, economic,"), `matches_baseline: true`, 0 cache rejections. Layers 6 / 13 / 10 (0-5 laptop, 6-18 Android, 19-28 iPhone with the output layer).
 
 **What each device says it can run, against what its build was compiled for:**
 
@@ -3834,14 +3902,14 @@ Two back-to-back runs of the `coder` profile (F54) on the operator's laptop (AMD
 - **The 12.8 s checksum runs after the workers have joined**, and the wait for the operator to pair the phones before it was 29.4 s cold and 19.6 s warm (`phases`: `await_workers`, `model_checksum`). Nothing in the logs shows the checksum needs to wait for them.
 - **Both phones log `control_failed` after a PASS**: "The laptop closed the connection. Check the laptop dashboard for the test result." (`phones/iphone-events.jsonl:116,184`, `phones/android-log.jsonl:103,171`). It is the normal end of a run, but the label reads as an error.
 
-**Verified:** read from `docs/evidence/physical-f56-cpu-report/`: `cold|warm/report.json` (`status`, `matches_baseline`, `build`, `generation.*`, `workers.*.{layers,bytes_to_worker,bytes_from_worker,cache}`, `phases`, `host_memory`, `model_checksum`); `cold/laptop-worker.log:2` for the laptop's `SC_CPU` line; `phones/android-log.jsonl:1` and `phones/iphone-events.jsonl:1` for the phones' `native_cpu`; `cold/split.log` and `warm/split.log` for the layer assignment and the `SC_RESULT` that matches each report's `decode_ms`. Arithmetic: wall and byte reductions, per-step times, the 97.5% share and the per-graph byte count were computed from those fields. `probe.cpp:88-99` read from `main`. The existing 80 tests were not affected (no code changed by this finding).
+**Verified:** read from `docs/evidence/physical-f57-cpu-report/`: `cold|warm/report.json` (`status`, `matches_baseline`, `build`, `generation.*`, `workers.*.{layers,bytes_to_worker,bytes_from_worker,cache}`, `phases`, `host_memory`, `model_checksum`); `cold/laptop-worker.log:2` for the laptop's `SC_CPU` line; `phones/android-log.jsonl:1` and `phones/iphone-events.jsonl:1` for the phones' `native_cpu`; `cold/split.log` and `warm/split.log` for the layer assignment and the `SC_RESULT` that matches each report's `decode_ms`. Arithmetic: wall and byte reductions, per-step times, the 97.5% share and the per-graph byte count were computed from those fields. `probe.cpp:88-99` read from `main`. The existing 80 tests were not affected (no code changed by this finding).
 
 **Not verified:** one prompt, 16 tokens, one cold and one warm run, one Wi-Fi network, no repeat for a spread. No per-stage timing, so which device is slowest is unknown. `compiled=` is a compile-time macro and `hardware=` comes from the operating system, not from measuring instruction throughput. No dotprod, i8mm or AVX2 build has run on a device, so nothing here says how much they would gain, or whether tokens would stay equal (F52: kernel changes alter rounding, and the kit's PASS compares against a reference recorded on Linux x86). `events.jsonl` was not supplied. The unsigned `.ipa` was not opened. The evidence copies have LAN addresses and the Windows account name replaced (see its README); the originals were not edited otherwise.
 
 **Consequence:** the phones are the place to look first. They hold 23 of the 29 layers and their builds use none of the kernels their CPUs offer, which is the cheapest unmeasured suspect F52 named. Next: build opt-in ARM variants (`armv8.2-a+dotprod` for the Android phone, `armv8.6-a+i8mm+dotprod` for the iPhone) with a CI check that the instructions are in the binary, then A/B them on these devices; the kit's token gate may fail a variant on rounding alone, so read `generation` in a failed report before calling it broken. The laptop's AVX2 build is worth one A/B, with threads 1 versus 2. Per-stage timing (F52's E1) is still needed to say which device bounds the token time.
 
 
-## F57 — The Android NDK compiler and Apple's compiler both honour the ARM arch flag and put the dotprod and i8mm kernels into the CPU backend; the baseline has none, and the Android variant has no i8mm
+## F58 — The Android NDK compiler and Apple's compiler both honour the ARM arch flag and put the dotprod and i8mm kernels into the CPU backend; the baseline has none, and the Android variant has no i8mm
 
 CI run 44450905094 on `51706cb` (PR #55), jobs `android-arm` and `ios-arm`, each building the pinned runtime twice (a baseline with no arch, then `armv8.2-a+dotprod` for Android and `armv8.6-a+i8mm+dotprod` for the iPhone) and running `scripts/check_split_arm_kernels.py` over `build/<platform>/lib/libggml-cpu.a`. Instruction counts in the disassembly:
 
@@ -3853,7 +3921,7 @@ CI run 44450905094 on `51706cb` (PR #55), jobs `android-arm` and `ios-arm`, each
 | iOS `armv8.6-a+i8mm+dotprod` | 1,117 | 284 |
 
 - **The flag reaches both compilers.** Apple's compiler honours `-march=armv8.6-a+i8mm+dotprod` next to CMake's `-arch arm64`, which was the open question when the job was written.
-- **The Android variant has no `smmla`**, so it contains nothing the moto g 5G's CPU (dotprod, no i8mm, F56) cannot run. The checker fails a variant that has an instruction nobody asked for; it did not fire.
+- **The Android variant has no `smmla`**, so it contains nothing the moto g 5G's CPU (dotprod, no i8mm, F57) cannot run. The checker fails a variant that has an instruction nobody asked for; it did not fire.
 - **The check discriminates.** Both baselines have zero of each instruction, so the counts are caused by the flag and not by hand-written assembly already in the library. The same five decisions were first exercised against aarch64 GCC cross-builds in this container (baseline 0/0; dotprod 1,020/0; i8mm 996/284), and under `qemu-user` the worker's `SC_CPU` line read `compiled=neon`, `neon,dotprod` and `neon,dotprod,i8mm` for the three builds, with `hardware=none` on a CPU without dotprod and `dotprod,i8mm,sve` on one with everything.
 - **Both variants were packaged**: `split-android-apk-dotprod` (1,368,916 B) and `split-ios-ipa-i8mm` (550,623 B) are artifacts of that run. The kit and the release do not use them.
 
@@ -3861,4 +3929,4 @@ CI run 44450905094 on `51706cb` (PR #55), jobs `android-arm` and `ios-arm`, each
 
 **Not verified:** nothing here says how fast either variant runs. No variant has been installed on a device. Whether `sdot`/`smmla` in the library means the Q8_0 matrix kernels use them on the path this model takes was not checked; the count says the instructions exist, not that they are hot. Whether tokens stay equal is unknown (F52: rounding), and the kit's token gate compares against a reference recorded on Linux x86. The variants crash on a CPU without the feature, so they are for the operator's two phones only. The counts come from a debug-free Release build disassembled whole, so they include every kernel in the archive.
 
-**Consequence:** the ARM A/B is ready to run. Install `split-android-apk-dotprod` and `split-ios-ipa-i8mm` over the current apps, run the same `coder` profile twice (cold then warm, as in F55 and F56), and compare `generation.decode_ms` and `prefill_ms` with F56's 9.83 s / 2.40 s cold and 10.12 s / 3.30 s warm. Each phone's log line `native_cpu` should now read `compiled=neon,dotprod ...` on Android and `compiled=neon,dotprod,i8mm ...` on the iPhone; if it still reads `compiled=neon` the wrong app is installed. If the report says FAIL, read `generation` first: a token mismatch with sane timings is the rounding caveat, not a broken build.
+**Consequence:** the ARM A/B is ready to run. Install `split-android-apk-dotprod` and `split-ios-ipa-i8mm` over the current apps, run the same `coder` profile twice (cold then warm, as in F55 and F57), and compare `generation.decode_ms` and `prefill_ms` with F57's 9.83 s / 2.40 s cold and 10.12 s / 3.30 s warm. Each phone's log line `native_cpu` should now read `compiled=neon,dotprod ...` on Android and `compiled=neon,dotprod,i8mm ...` on the iPhone; if it still reads `compiled=neon` the wrong app is installed. If the report says FAIL, read `generation` first: a token mismatch with sane timings is the rounding caveat, not a broken build.

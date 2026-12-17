@@ -13,7 +13,7 @@ import os
 import subprocess
 import build_stamp
 import run_log
-from split_cluster import CACHE_STATS, NODES, PROMPT, REV, Relay, build_summary, cache_delta, capacity_summary, close, describe_silence, file_sha256, _sha256_file, init_cluster, load_reference, observe_nodes, paired_connection, receive, send, validate_proof
+from split_cluster import CACHE_STATS, NODES, observe_timing, PROMPT, REV, Relay, build_summary, cache_delta, capacity_summary, close, describe_silence, file_sha256, _sha256_file, init_cluster, load_reference, observe_nodes, paired_connection, receive, send, validate_proof
 
 class ProofTests(unittest.TestCase):
     def setUp(self):
@@ -713,5 +713,116 @@ class PlainLocalTests(unittest.IsolatedAsyncioTestCase):
             await close(probe_writer); await close(data_writer)
         finally:
             await close(control_writer)
+
+class NodeTimingTests(unittest.TestCase):
+    """Per-node compute and RTT for one generation (speed experiment E1)."""
+    MARKS = 'SC_T prefill_start 100.0\nSC_T prefill_end 101.0\nSC_T dec_start 0 101.0\nSC_T dec_end 0 101.5\nSC_T dec_end 3 103.0\n'
+    def test_markers(self):
+        self.assertEqual(run_log.probe_markers('noise\n' + self.MARKS + 'SC_T dec_end x bad\n'),
+                         {'prefill_start': 100.0, 'prefill_end': 101.0, 'decode_start': 101.0, 'decode_end': 103.0})
+    def test_decode_mean_excludes_prefill_graph(self):
+        t = run_log.NodeTiming()
+        # The prefill graph (300 ms) lands in the snapshot at 100.8, before prefill_end: it must not be averaged in.
+        for wall, graphs, ns in [(99.0, 10, 0), (100.8, 11, 300e6), (101.2, 11, 300e6), (102.0, 13, 500e6), (103.5, 15, 700e6)]:
+            t.observe_stats(wall, 'laptop', graphs, int(ns))
+        out = t.summary({'laptop': (10, 0)}, run_log.probe_markers(self.MARKS), [110, 100, 120], {'laptop': True})
+        node = out['nodes']['laptop']
+        self.assertEqual((node['run_graphs'], node['run_compute_ms']), (5, 700.0))
+        self.assertEqual((node['decode_graphs'], node['decode_compute_ms_per_graph']), (4, 100.0))
+        self.assertEqual(out['decode_token']['workers_compute_ms'], 100.0)
+        self.assertEqual(out['decode_token']['other_ms'], 10.0)
+    def test_unreported_compute_is_absent_not_zero(self):
+        t = run_log.NodeTiming()
+        t.observe_stats(99.0, 'iphone', 10, 0); t.observe_stats(102.0, 'iphone', 14, 0)
+        out = t.summary({'iphone': (10, 0)}, run_log.probe_markers(self.MARKS), [100], {'iphone': False})
+        self.assertEqual(out['nodes']['iphone'], {'compute_reported': False, 'run_graphs': 4,
+                                                   'decode_rtt_ms': None, 'load_rtt_ms': None})
+        self.assertNotIn('decode_token', out)
+    def test_rtt_follows_the_busy_tunnel(self):
+        t = run_log.NodeTiming()
+        for wall in (101.1, 101.6, 102.1, 102.6):
+            t.observe_rtt(wall, 'android', 'idle', 40.0)  # kept from the bulk load, never updated
+            t.observe_rtt(wall, 'android', 'busy', 5.0 + wall % 1)
+        t.observe_rtt(99.0, 'android', 'busy', 80.0)
+        out = t.summary({'android': (0, 0)}, run_log.probe_markers(self.MARKS), [], {'android': True})
+        self.assertEqual(out['nodes']['android']['decode_rtt_ms']['max'], 5.6)
+        self.assertEqual(out['nodes']['android']['load_rtt_ms']['max'], 80.0)
+    def test_rtt_of_a_live_socket(self):
+        import socket
+        with socket.create_server(('127.0.0.1', 0)) as server:
+            client = socket.create_connection(server.getsockname()); peer, _ = server.accept()
+            with client, peer:
+                client.sendall(b'x' * 1000); peer.recv(1000)
+                rtt = run_log.tcp_rtt_ms(client)
+        if os.name == 'nt' or os.uname().sysname == 'Linux':
+            self.assertIsInstance(rtt, float); self.assertGreaterEqual(rtt, 0); self.assertLess(rtt, 1000)
+        self.assertIsNone(run_log.tcp_rtt_ms(object()))
+    def test_observe_timing_dedupes_heartbeats(self):
+        t = run_log.NodeTiming(); seen = {}
+        nodes = {'laptop': {'stats': {'graph_calls': 3, 'compute_ns': 9}, 'stats_wall': 5.0, 'sockets': {}}}
+        observe_timing(t, seen, 6.0, nodes); observe_timing(t, seen, 6.1, nodes)
+        self.assertEqual(t.stats['laptop'], [(5.0, 3, 9)])
+
+class HeartbeatComputeTests(unittest.IsolatedAsyncioTestCase):
+    """compute_ns is optional on the wire, and a tunnel's socket is held only while it is open."""
+    async def asyncSetUp(self):
+        self.temp = tempfile.TemporaryDirectory(); directory = Path(self.temp.name) / 'pairing'
+        self.config = init_cluster(directory, '127.0.0.1', 0)
+        self.relay = Relay(self.config, directory); await self.relay.start(); await self.relay.start_local()
+        self.pair = dict(self.config['nodes']['iphone'], port=self.relay.port)
+    async def asyncTearDown(self):
+        await self.relay.stop(); self.temp.cleanup()
+    async def join(self):
+        reader, writer = await paired_connection(self.pair)
+        with contextlib.redirect_stdout(io.StringIO()):
+            await send(writer, {'kind': 'control', 'node': 'iphone', 'token': self.pair['token'],
+                                'runtime': REV, 'budget_mib': self.pair['budget_mib'], 'platform': 'ios', 'simulator': False})
+            self.assertTrue((await receive(reader))['ok'])
+        return reader, writer
+    async def beat(self, writer, **extra):
+        await send(writer, {'op': 'stats', 'allocated_bytes': 1, 'peak_bytes': 1, 'graph_calls': 2, **extra})
+        for _ in range(100):
+            if self.relay.nodes['iphone']['stats_wall']: break
+            await asyncio.sleep(.01)
+    async def test_old_app_without_compute(self):
+        reader, writer = await self.join()
+        try:
+            await self.beat(writer)
+            record = self.relay.nodes['iphone']
+            self.assertFalse(record['reports_compute']); self.assertEqual(record['stats']['compute_ns'], 0)
+        finally: await close(writer)
+    async def test_new_app_with_compute(self):
+        reader, writer = await self.join()
+        try:
+            await self.beat(writer, compute_ns=1234)
+            record = self.relay.nodes['iphone']
+            self.assertTrue(record['reports_compute']); self.assertEqual(record['stats']['compute_ns'], 1234)
+        finally: await close(writer)
+    async def test_negative_compute_rejected(self):
+        reader, writer = await self.join()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                await send(writer, {'op': 'stats', 'allocated_bytes': 1, 'peak_bytes': 1, 'graph_calls': 2, 'compute_ns': -1})
+                await asyncio.wait_for(self.relay.failure.wait(), 5)
+            self.assertIn('Invalid telemetry', self.relay.reason)
+        finally: await close(writer)
+    async def test_tunnel_socket_held_while_open(self):
+        control_reader, control_writer = await self.join()
+        try:
+            host, port = self.relay.nodes['iphone']['endpoint'].split(':')
+            probe_reader, probe_writer = await asyncio.open_connection(host, int(port))
+            opened = await receive(control_reader)
+            data_reader, data_writer = await asyncio.open_connection('127.0.0.1', self.relay.local_port)
+            await send(data_writer, {'kind': 'data', 'node': 'iphone', 'token': self.pair['token'], 'channel': opened['channel']})
+            self.assertTrue((await receive(data_reader))['ok'])
+            probe_writer.write(b'ping'); await probe_writer.drain()
+            await asyncio.wait_for(data_reader.readexactly(4), 5)
+            self.assertEqual(list(self.relay.nodes['iphone']['sockets']), [opened['channel']])
+            await close(probe_writer); await close(data_writer)
+            for _ in range(200):
+                if not self.relay.nodes['iphone']['sockets']: break
+                await asyncio.sleep(.01)
+            self.assertEqual(self.relay.nodes['iphone']['sockets'], {})
+        finally: await close(control_writer)
 
 if __name__ == '__main__': unittest.main()

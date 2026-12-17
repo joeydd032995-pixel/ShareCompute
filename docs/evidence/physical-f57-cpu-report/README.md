@@ -1,4 +1,4 @@
-# Physical evidence for F56 — first CPU reports from the three devices — reported 2026-11-19
+# Physical evidence for F57 — first CPU reports from the three devices — reported 2026-11-19
 
 Two back-to-back runs of the **`coder` profile** (Qwen2.5-Coder-1.5B-Instruct Q8_0, 1,894,532,160 B) on the
 operator's own three devices on one home Wi-Fi network, using the kit built from commit

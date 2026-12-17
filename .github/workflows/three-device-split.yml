@@ -146,7 +146,7 @@ jobs:
             split-runs/ios-simulator/report.json
             split-runs/ios-simulator/*.log
 
-  # Speed experiment E4 (F56). The phones' runtimes are built for plain NEON while their CPUs report dotprod
+  # Speed experiment E4 (F57, F58). The phones' runtimes are built for plain NEON while their CPUs report dotprod
   # (the Android phone) and dotprod plus i8mm (the iPhone). These two jobs build the same apps with those
   # instructions on, prove the instructions are in the binaries, and upload each app under its own name for an
   # A/B on the operator's devices. Neither feeds the test kit or the release: a variant crashes on a CPU

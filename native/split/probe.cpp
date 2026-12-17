@@ -15,6 +15,40 @@ using json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 static double ms(Clock::time_point a) { return std::chrono::duration<double, std::milli>(Clock::now()-a).count(); }
 static void require(bool ok, const char * why) { if (!ok) throw std::runtime_error(why); }
+// Wall-clock seconds, for the SC_T markers on stderr: a harness lines them up with its own sampled
+// counters (the F49 counting proxy's history, the coordinator's heartbeats), which use the same clock.
+static double epoch() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+
+// Backend sampling (speed experiment E3) keeps the logits row on the device holding the output layer only if
+// nothing asks for it on the host. The pinned greedy backend sampler sets the sampled token but leaves the
+// logits view it was given as an output, so llama_context still copies the whole F32 row back every token
+// (llama-graph.cpp, build_sampling; llama-context.cpp, copy_tensor_async_rows), and the token comes back in
+// a fetch of its own on top. Measured on loopback: the same 0.61 MB a token on the last link, and one more
+// round trip. Placed after greedy in the chain, this stateless sampler drops that output, so only the 4-byte
+// token is fetched. On the CPU path it does nothing.
+static const char * sc_drop_logits_name(const llama_sampler *) { return "sc-drop-logits"; }
+static void sc_drop_logits_apply(llama_sampler *, llama_token_data_array *) {}
+static llama_sampler * sc_drop_logits_clone(const llama_sampler *);
+static bool sc_drop_logits_backend_init(llama_sampler *, ggml_backend_buffer_type_t, uint32_t) { return true; }
+static void sc_drop_logits_backend_apply(llama_sampler *, ggml_context *, ggml_cgraph *, llama_sampler_data * data) {
+    data->logits = nullptr;
+}
+static void sc_drop_logits_copy_state(const llama_sampler *, llama_sampler *) {}
+static llama_sampler_i sc_drop_logits_i = {
+    /* .name              = */ sc_drop_logits_name,
+    /* .accept            = */ nullptr,
+    /* .apply             = */ sc_drop_logits_apply,
+    /* .reset             = */ nullptr,
+    /* .clone             = */ sc_drop_logits_clone,
+    /* .free              = */ nullptr,
+    /* .backend_init      = */ sc_drop_logits_backend_init,
+    /* .backend_accept    = */ nullptr,
+    /* .backend_apply     = */ sc_drop_logits_backend_apply,
+    /* .backend_set_input = */ nullptr,
+    /* .backend_reset     = */ nullptr,
+    /* .copy_state        = */ sc_drop_logits_copy_state,
+};
+static llama_sampler * sc_drop_logits_clone(const llama_sampler *) { return llama_sampler_init(&sc_drop_logits_i, nullptr); }
 
 int main(int argc, char ** argv) {
     if (argc == 2 && std::string(argv[1]) == "--version") { puts(SC_REVISION); return 0; }
@@ -76,30 +110,50 @@ int main(int argc, char ** argv) {
         bool backend_sampling = getenv("SC_BACKEND_SAMPLING") ? getenv("SC_BACKEND_SAMPLING")[0] == '1' : cfg.value("backend_sampling", false);
         llama_sampler * chain = llama_sampler_chain_init(llama_sampler_chain_default_params());
         llama_sampler_chain_add(chain, llama_sampler_init_greedy());
+        // SC_KEEP_LOGITS=1 reproduces the pinned behaviour (logits still returned) as the experiment's control.
+        bool keep_logits = getenv("SC_KEEP_LOGITS") && getenv("SC_KEEP_LOGITS")[0] == '1';
+        if (backend_sampling && !keep_logits) llama_sampler_chain_add(chain, llama_sampler_init(&sc_drop_logits_i, nullptr));
         llama_sampler_seq_config seq_sampler{0, chain};
         if (backend_sampling) { ctx_params.samplers = &seq_sampler; ctx_params.n_samplers = 1; }
         auto ctx = llama_init_from_model(model, ctx_params); require(ctx != nullptr, "context creation failed");
+        fprintf(stderr, "SC_T prefill_start %.3f\n", epoch());
         auto prefill = Clock::now();
         require(llama_decode(ctx, llama_batch_get_one(input.data(), n)) == 0, "prefill decode failed");
         double prefill_ms = ms(prefill);
+        fprintf(stderr, "SC_T prefill_end %.3f\n", epoch());
         auto decode = Clock::now();
         auto sampler = chain;
         std::vector<llama_token> output; std::string text;
+        // Per generated token, the wall time from one token being available to the next: llama_decode
+        // returns before the graph has run (the scheduler is asynchronous), and the wait lands in the
+        // sampling call that reads the result, so only the two together are a token's cost. SC_T dec_start
+        // and dec_end bracket the same interval, in wall-clock seconds, for harnesses on this host.
+        std::vector<double> token_ms;
+        auto ready = Clock::now(); // reset before each decode below
         for (int i = 0; i < limit; ++i) {
             auto token = llama_sampler_sample(sampler, ctx, -1);
+            if (i > 0) {
+                token_ms.push_back(ms(ready));
+                fprintf(stderr, "SC_T dec_end %d %.3f\n", i - 1, epoch());
+            }
             if (llama_vocab_is_eog(vocab, token)) break;
             output.push_back(token);
             std::vector<char> piece(256);
             int count = llama_token_to_piece(vocab, token, piece.data(), (int)piece.size(), 0, true);
             if (count < 0) { piece.resize(-count); count = llama_token_to_piece(vocab, token, piece.data(), (int)piece.size(), 0, true); }
             require(count >= 0, "token conversion failed"); text.append(piece.data(), count);
-            if (i+1 < limit) require(llama_decode(ctx, llama_batch_get_one(&token, 1)) == 0, "generation decode failed");
+            if (i+1 < limit) {
+                ready = Clock::now();
+                fprintf(stderr, "SC_T dec_start %d %.3f\n", i, epoch());
+                require(llama_decode(ctx, llama_batch_get_one(&token, 1)) == 0, "generation decode failed");
+            }
         }
         require(!output.empty(), "empty generation");
         double decode_ms = ms(decode);
         llama_free(ctx); llama_sampler_free(sampler); llama_model_free(model); llama_backend_free();
         json result = {{"ok",true},{"token_ids",output},{"text",text},{"prompt_tokens",n},
-                       {"backend_sampling",backend_sampling},{"prefill_ms",prefill_ms},{"decode_ms",decode_ms},{"wall_ms",ms(start)}};
+                       {"backend_sampling",backend_sampling},{"backend_logits_returned",backend_sampling && keep_logits},{"prefill_ms",prefill_ms},{"decode_ms",decode_ms},{"wall_ms",ms(start)},
+                       {"token_ms",token_ms}};
         printf("SC_RESULT %s\n", result.dump(-1, ' ', false, json::error_handler_t::replace).c_str());
         return 0;
     } catch (const std::exception & e) { fprintf(stderr, "SC_FAILURE %s\n", e.what()); return 1; }
