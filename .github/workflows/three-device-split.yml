@@ -145,6 +145,7 @@ jobs:
             build/${{ matrix.platform }}/THIRD_PARTY_NOTICES.txt
             split-runs/ios-simulator/report.json
             split-runs/ios-simulator/*.log
+            split-runs/ios-simulator-coordinator.log
 
   # Speed experiment E4 (F57, F58). The phones' runtimes are built for plain NEON while their CPUs report dotprod
   # (the Android phone) and dotprod plus i8mm (the iPhone). These two jobs build the same apps with those
