@@ -1,0 +1,64 @@
+SC_DEVICE 0 RPC0
+SC_DEVICE 1 RPC1
+SC_DEVICE 2 RPC2
+load_tensors: layer   0 assigned to device RPC0, is_swa = 0
+load_tensors: layer   1 assigned to device RPC0, is_swa = 0
+load_tensors: layer   2 assigned to device RPC0, is_swa = 0
+load_tensors: layer   3 assigned to device RPC0, is_swa = 0
+load_tensors: layer   4 assigned to device RPC0, is_swa = 0
+load_tensors: layer   5 assigned to device RPC0, is_swa = 0
+load_tensors: layer   6 assigned to device RPC1, is_swa = 0
+load_tensors: layer   7 assigned to device RPC1, is_swa = 0
+load_tensors: layer   8 assigned to device RPC1, is_swa = 0
+load_tensors: layer   9 assigned to device RPC1, is_swa = 0
+load_tensors: layer  10 assigned to device RPC1, is_swa = 0
+load_tensors: layer  11 assigned to device RPC1, is_swa = 0
+load_tensors: layer  12 assigned to device RPC1, is_swa = 0
+load_tensors: layer  13 assigned to device RPC1, is_swa = 0
+load_tensors: layer  14 assigned to device RPC1, is_swa = 0
+load_tensors: layer  15 assigned to device RPC1, is_swa = 0
+load_tensors: layer  16 assigned to device RPC1, is_swa = 0
+load_tensors: layer  17 assigned to device RPC1, is_swa = 0
+load_tensors: layer  18 assigned to device RPC1, is_swa = 0
+load_tensors: layer  19 assigned to device RPC2, is_swa = 0
+load_tensors: layer  20 assigned to device RPC2, is_swa = 0
+load_tensors: layer  21 assigned to device RPC2, is_swa = 0
+load_tensors: layer  22 assigned to device RPC2, is_swa = 0
+load_tensors: layer  23 assigned to device RPC2, is_swa = 0
+load_tensors: layer  24 assigned to device RPC2, is_swa = 0
+load_tensors: layer  25 assigned to device RPC2, is_swa = 0
+load_tensors: layer  26 assigned to device RPC2, is_swa = 0
+load_tensors: layer  27 assigned to device RPC2, is_swa = 0
+load_tensors: layer  28 assigned to device RPC2, is_swa = 0
+SC_T prefill_start 1797527879.614
+SC_T prefill_end 1797527880.204
+SC_T dec_start 0 1797527880.566
+SC_T dec_end 0 1797527880.865
+SC_T dec_start 1 1797527881.092
+SC_T dec_end 1 1797527881.405
+SC_T dec_start 2 1797527881.612
+SC_T dec_end 2 1797527881.905
+SC_T dec_start 3 1797527882.115
+SC_T dec_end 3 1797527882.393
+SC_T dec_start 4 1797527882.596
+SC_T dec_end 4 1797527882.881
+SC_T dec_start 5 1797527883.090
+SC_T dec_end 5 1797527883.376
+SC_T dec_start 6 1797527883.582
+SC_T dec_end 6 1797527883.864
+SC_T dec_start 7 1797527884.071
+SC_T dec_end 7 1797527884.353
+SC_T dec_start 8 1797527884.553
+SC_T dec_end 8 1797527884.827
+SC_T dec_start 9 1797527885.030
+SC_T dec_end 9 1797527885.287
+SC_T dec_start 10 1797527885.476
+SC_T dec_end 10 1797527885.760
+SC_T dec_start 11 1797527885.956
+SC_T dec_end 11 1797527886.213
+SC_T dec_start 12 1797527886.416
+SC_T dec_end 12 1797527886.706
+SC_T dec_start 13 1797527886.915
+SC_T dec_end 13 1797527887.200
+SC_T dec_start 14 1797527887.414
+SC_T dec_end 14 1797527887.690

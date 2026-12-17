@@ -113,5 +113,6 @@ uint64_t sc_worker_graphs(void) { return sc_rpc_graphs(); }
 uint64_t sc_worker_cache_hit_bytes(void) { return sc_rpc_cache_hit_bytes(); }
 uint64_t sc_worker_cache_stored_bytes(void) { return sc_rpc_cache_stored_bytes(); }
 uint64_t sc_worker_cache_rejected(void) { return sc_rpc_cache_rejected(); }
+uint64_t sc_worker_compute_ns(void) { return sc_rpc_compute_ns(); }
 const char * sc_worker_revision(void) { return SC_REVISION; }
 const char * sc_worker_build(void) { return SC_BUILD_COMMIT; }

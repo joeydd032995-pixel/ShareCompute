@@ -18,7 +18,7 @@ def run(*args, cwd=None):
 
 # Applied in order; each is a diff against the tree the previous ones produce.
 PATCHES = [ROOT / 'native/split/llama-budget.patch', ROOT / 'native/split/llama-cache.patch',
-           ROOT / 'native/split/llama-parallel-load.patch']
+           ROOT / 'native/split/llama-parallel-load.patch', ROOT / 'native/split/llama-timing.patch']
 
 def patched_tree(source, patches):
     """The tree HEAD becomes with these patches applied, built in a scratch index."""

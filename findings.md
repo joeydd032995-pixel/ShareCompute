@@ -3798,3 +3798,70 @@ Two back-to-back runs of the `coder` profile (F54) on the operator's laptop, And
 **Not verified:** one prompt, 16 tokens, one pair of runs, one Wi-Fi network; no repeat to give a spread. No A/B of parallel loading against `SC_PARALLEL_LOAD=0` on hardware, so the gain from it is unmeasured: the overlap is shown, the saving is not. The per-token cost was not split into network, relay, phone compute or logits return; no per-node compute timing, Wi-Fi RTT or uplink was measured. The shared-bottleneck reading of the 6.8 MB/s is an inference. Backend sampling over RPC and the ARM/x86 compile-flag questions from F52 were not exercised. The 3B Q4_K_M profile has not run on a device.
 
 **Consequence:** 10-20 tok/s is not reachable by shrinking the model alone: the 1.5B model is only about 15-25% faster than the 3B on the same devices, and the added 0.4 s a token over loopback is the number to attack. The next cheap measurements are the ones F52 ranked: per-node compute timing and Wi-Fi RTT, then backend sampling over RPC, then the phone compile flags. A cold-path saving beyond what concurrency gave needs the shared bottleneck found first.
+
+## F56 — On loopback, the pinned backend sampler still returns the full logits row, a 30-line sampler in the probe removes it with equal tokens, AVX2 makes every x86 stage about 2.8× faster with equal tokens, and per-node compute time is now in `report.json`
+
+Three of F52's ranked experiments, all in a 4-core Linux x86-64 container over loopback, Qwen2.5-Coder 1.5B Q8_0
+split 6 / 13 / 10 layers, 16 greedy tokens of the project prompt. Evidence: `docs/evidence/f56-speed-levers-loopback/`.
+
+**1. Backend sampling (E3): the pinned code does not remove the logits return; it adds a fetch.** Through the F49
+counting proxies, the last link carried 0.608 MB a token back with CPU sampling (1.9 turns a token) and the same
+0.608 MB with `SC_BACKEND_SAMPLING=1`, at 3.8 turns a token. The cause, read in the pinned source: the greedy
+backend sampler sets only `data->sampled` (`src/llama-sampler.cpp:1076-1090`), and `build_sampling` starts every
+sampler with `data.logits` set to the row's logits view and, if it is still set afterwards, registers it as an
+output (`src/llama-graph.cpp:3836-3869`); `copy_tensor_async_rows` then fetches it to the host
+(`src/llama-context.cpp:2034`) next to the 4-byte token (`:2033`). So each token cost the whole row plus one more
+round trip. `native/split/probe.cpp` now appends a stateless sampler after greedy (`sc-drop-logits`, public
+`llama_sampler_i` interface, no llama.cpp patch) whose `backend_apply` clears `data->logits`. With it the last
+link carried **0.000 MB a token** (1,418 bytes for the whole run, against 9,725,258) at 1.9 turns, and the 16
+tokens equal `native/split/reference-coder.json`. `SC_KEEP_LOGITS=1` restores the pinned behaviour as a control.
+Backend sampling stays opt-in (`backend_sampling` in the probe config or `SC_BACKEND_SAMPLING=1`).
+
+**2. Compile flags (E4, x86 half): AVX2 is about 2.6-2.8× faster and the tokens did not change.** Three
+alternating runs each of the shipping build (`compiled=none`) and `build_split_runtime.py --x86-avx2`
+(`compiled=avx,avx2,fma,f16c,bmi2`), all `PASS` against the pinned reference: decode 7.82-7.92 s against
+2.78-3.09 s, median token 493-510 ms against 177-185 ms, per decode graph laptop 87-90 → 31-34 ms, android
+190-197 → 65-73 ms, iphone 207-210 → 70-78 ms. E4's go criterion was "≥ ~15% faster, tokens equal, cpuid
+confirms"; on this host all three hold.
+
+**3. Per-node timing (E1 instrumentation) is built and reported.** A fourth carried patch,
+`native/split/llama-timing.patch`, accumulates the nanoseconds a worker spends inside `ggml_backend_graph_compute`
+(`sc_rpc_compute_ns`). The laptop worker reports it as `compute_ns` in `SC_STATS`, and both phone apps add it to
+their heartbeat (optional on the wire, so an older app still joins and is reported `compute_reported: false`). The
+probe prints `SC_T` wall-clock markers and a per-token `token_ms` (decode call through the sampled token:
+`llama_decode` returns before the graph has run, so timing the call alone measured about nothing and put the
+wait in the sampler). The coordinator samples each tunnel's kernel smoothed RTT (`TCP_INFO` on Linux,
+`SIO_TCP_INFO` on Windows) and writes `report.json` `node_timing`: per node `run_graphs`, `run_compute_ms`,
+`decode_compute_ms_per_graph` (exact over the heartbeat window that excludes the prefill graph, because both
+counters arrive in one snapshot), `decode_rtt_ms` and `load_rtt_ms`; and `decode_token`: median token, summed
+worker compute, and the remainder. On loopback the remainder is 3%: 525 ms a token, 508 ms of it compute; each node
+ran 16 graphs for 16 tokens (one prefill, 15 decode), the one-graph-per-node-per-token shape the summary assumes.
+Per layer the iPhone slot is the most expensive (about 21 ms against 15), consistent with it holding the output
+layer.
+
+**Verified:** `runp.sh` arms `cpu`, `keep`, `drop` and `analyze_decode_window.py` (files in the evidence
+directory); the source lines above, read in `.deps/llama-split` at the pin; six `split_cluster.py loopback
+--reference native/split/reference-coder.json` runs; `python3 scripts/test_split_cluster.py` (90 tests, including
+new `NodeTimingTests` and `HeartbeatComputeTests`); `python3 scripts/test_split_launcher.py` (14); and the whole
+`scripts/verify_split_runtime.py` gate on the new build (success, worker death, memory refusal and the four cache
+cases), plus its new `verify_timing` check run against that gate's success report.
+
+**Not verified:** nothing ran on a device or over Wi-Fi, so **no speed gain on the phones or the laptop is
+shown.** The backend-sampling saving is bytes and turns only; on loopback the decode times (7.7, 7.9, 7.7 s) are
+inside the noise, and F52's ~101 ms a token remains a derivation. The AVX2 result is from a Xeon where all three
+"devices" are x86. The phones are ARM and gain nothing from it, so the 2.8× applies at most to the laptop's own
+stage, which is 6 of 28 layers. Whether the operator's laptop has AVX2 is unknown: the physical runs predate the
+`SC_CPU` line, and a build with AVX2 on a CPU without it dies with an illegal instruction. One prompt and 16 tokens
+were checked for token equality, and a longer run could diverge. Token equality under backend sampling was checked
+for greedy only. The ARM half of E4 (`--arm-arch`) was not built. The Android and iOS heartbeat changes were not
+compiled here (no Android SDK, and this container has no Swift toolchain); CI builds both. The Windows
+`SIO_TCP_INFO` path is untested until CI's Windows job runs the gate. On loopback the laptop tunnel's kernel RTT
+median was 7 ms in one run, delayed ACKs and scheduling rather than distance, so `decode_rtt_ms` is an upper-bound
+estimate of the link, not a ping.
+
+**Consequence:** two cheap levers are now ready for a physical A/B, and the next physical run will say where a
+token's time goes. Backend sampling needs the probe-side sampler: enabling the pinned one alone would have cost
+an extra round trip per token for nothing. An AVX2 laptop worker should be shipped only behind a runtime CPU check
+(the worker already reports `hardware=`), never as the only binary. The first question for the next physical run
+is `node_timing.decode_token.other_ms` against the phones' `decode_compute_ms_per_graph`: F55's 0.4 s a token over
+loopback is either in there or in the phones' compute.

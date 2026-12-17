@@ -1,0 +1,56 @@
+--- a/ggml/include/ggml-rpc.h
++++ b/ggml/include/ggml-rpc.h
+@@ -24,6 +24,9 @@
+ GGML_BACKEND_API uint64_t sc_rpc_cache_hit_bytes(void);
+ GGML_BACKEND_API uint64_t sc_rpc_cache_stored_bytes(void);
+ GGML_BACKEND_API uint64_t sc_rpc_cache_rejected(void);
++// Nanoseconds this process has spent inside ggml_backend_graph_compute for RPC graph requests, the
++// worker's own compute time with no network in it. Cumulative, like sc_rpc_graphs().
++GGML_BACKEND_API uint64_t sc_rpc_compute_ns(void);
+ 
+ // backend API
+ GGML_BACKEND_API ggml_backend_t ggml_backend_rpc_init(const char * endpoint, uint32_t device);
+--- a/ggml/src/ggml-rpc/ggml-rpc.cpp
++++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
+@@ -1,4 +1,5 @@
+ #include <atomic>
++#include <chrono>
+ #include "ggml-rpc.h"
+ #include "ggml-impl.h"
+ #include "ggml-backend-impl.h"
+@@ -131,6 +132,15 @@
+ uint64_t sc_rpc_allocated(void) { return sc_used.load(); }
+ uint64_t sc_rpc_peak(void) { return sc_high.load(); }
+ uint64_t sc_rpc_graphs(void) { return sc_calls.load(); }
++static std::atomic<uint64_t> sc_compute{0};
++uint64_t sc_rpc_compute_ns(void) { return sc_compute.load(); }
++// Times one graph computation into sc_compute, on every return path.
++struct sc_compute_timer {
++    std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
++    ~sc_compute_timer() {
++        sc_compute.fetch_add((uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - began).count());
++    }
++};
+ 
+ struct rpc_msg_alloc_buffer_req {
+     uint32_t device;
+@@ -1883,7 +1893,8 @@
+             graph->use_counts[hash_pos] = tensor_ptrs.at(id)->use_count;
+         }
+     }
+-    ggml_status status = ggml_backend_graph_compute(backends[device], graph);
++    ggml_status status;
++    { sc_compute_timer timer; status = ggml_backend_graph_compute(backends[device], graph); }
+     GGML_ASSERT(status == GGML_STATUS_SUCCESS && "Unsuccessful graph computations are not supported with RPC");
+     sc_calls.fetch_add(1);
+     stored_graphs[device].graph = graph;
+@@ -1900,7 +1911,8 @@
+     }
+     ggml_cgraph * graph = stored_graphs[device].graph;
+     LOG_DBG("[%s] device: %u\n", __func__, device);
+-    ggml_status status = ggml_backend_graph_compute(backends[device], graph);
++    ggml_status status;
++    { sc_compute_timer timer; status = ggml_backend_graph_compute(backends[device], graph); }
+     GGML_ASSERT(status == GGML_STATUS_SUCCESS && "Unsuccessful graph computations are not supported with RPC");
+     sc_calls.fetch_add(1);
+     return true;

@@ -13,8 +13,8 @@ extern "C" JNIEXPORT jint JNICALL Java_com_sharecompute_worker_NativeWorker_run(
 extern "C" JNIEXPORT jlongArray JNICALL Java_com_sharecompute_worker_NativeWorker_stats(JNIEnv *env, jclass) {
     jlong values[] = {static_cast<jlong>(sc_worker_allocated()), static_cast<jlong>(sc_worker_peak()), static_cast<jlong>(sc_worker_graphs()),
                       static_cast<jlong>(sc_worker_cache_hit_bytes()), static_cast<jlong>(sc_worker_cache_stored_bytes()),
-                      static_cast<jlong>(sc_worker_cache_rejected())};
-    auto result = env->NewLongArray(6); if (result) env->SetLongArrayRegion(result, 0, 6, values); return result;
+                      static_cast<jlong>(sc_worker_cache_rejected()), static_cast<jlong>(sc_worker_compute_ns())};
+    auto result = env->NewLongArray(7); if (result) env->SetLongArrayRegion(result, 0, 7, values); return result;
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_sharecompute_worker_NativeWorker_revision(JNIEnv *env, jclass) {
     return env->NewStringUTF(sc_worker_revision());
