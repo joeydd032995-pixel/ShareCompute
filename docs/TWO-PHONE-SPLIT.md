@@ -47,6 +47,24 @@ termux-wake-lock             # keep Android from suspending Termux during the ru
 The build makes both `build/android/bin/sc-rpc-worker` and `build/android/bin/sc-split-probe`. The
 model goes to `models/split-coder.gguf`.
 
+## Easiest: the dashboard
+
+On the Android phone, from the repository folder in Termux:
+
+```sh
+python scripts/split_launcher.py
+```
+
+Under Android it starts in two-phone mode by itself (`--devices two` forces it). Open the printed
+`http://127.0.0.1:…` address in the phone's browser; Termux's `termux-open-url` is used when it is
+installed. Check **This phone's Wi-Fi address**, pick a model and press **Start test**. The launcher
+downloads the model once, pairs the iPhone into its own `pairing-two` folder, and shows one QR code.
+In the iPhone app, tap **Scan laptop QR** and scan the Android screen. The result and **Download all
+logs** appear on the same page. It uses the binaries in `build/android/bin` unless `--bin-dir` says
+otherwise.
+
+The manual commands below do the same without the dashboard.
+
 ## Pair
 
 Find the phone's Wi-Fi IPv4 address (`ip -4 addr show wlan0`). The iPhone must be on the same
@@ -94,5 +112,6 @@ hardware attestation.
   phone has during a run.
 - Speed. Loopback timings in a container say nothing about the phones.
 - Whether a QR code drawn in a terminal scans reliably. Pasting the code is the fallback.
+- The dashboard on a phone's browser was checked only in desktop Chromium at phone width, driven against a Linux stand-in for the iPhone.
 - The coordinator's messages still say "laptop" in places (stall and heartbeat diagnostics). In
   two-device mode, read it as "the host phone".
