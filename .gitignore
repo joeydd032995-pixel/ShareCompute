@@ -31,5 +31,6 @@ dist/
 .cxx/
 build-stamp.json
 
-# Rewritten by the pair-programming plugin after every turn
+# Plugin-generated session log and config; regenerated every turn, so keep it out of git
 .pair-programming-session.md
+.plugin-config/
