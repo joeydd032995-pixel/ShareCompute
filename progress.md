@@ -1081,3 +1081,21 @@ The operator asked whether symmetry ideas (equivariant updates, worker equivalen
 - **Built** `tools/sade_plan.py`, a planner that searches splits under the budgets, realizes them as `tensor_split` shares and checks them against llama.cpp's own formula. Its self-test and negative control pass. Also built `tools/physical_projection.py`, the derived device projection.
 - **Wrote** `reports/ShareCompute SADE feasibility.md` (all nine deliverables) and finding F59.
 - **Not done:** any physical run, any production change. An automated map spot-check was stopped before it reported, after the operator asked to stop using multi-agent workflows; the report's own references were checked by hand.
+
+## 2026-12-18 — F60: first physical per-node timing (cold 3B run), re-plan from it
+
+The operator sent the all-device log bundle of a cold 3B Q8_0 run: `PASS`, tokens equal, one commit (`309d78b`) on all five components, both phones' logs present. It is the first physical report with `node_timing`, the calibration F59 ranked first.
+
+- **Measured:**
+  - Decode compute per graph: laptop 430.4 ms (7 layers), Android 132.7 ms (17), iPhone 52.8 ms (12 + head). So 61.5 / 7.8 / 3.6 ms a layer; the laptop's stage is 53% of a 809.6 ms token.
+  - The laptop's first graph is 9,405 ms of a 10,117 ms prefill.
+  - `decode_ms` ÷ 15 (985 ms) overstates a token, which biased F59's projection.
+  - The iPhone reported 2,087 MB headroom; the Android phone was near its real memory limit.
+- **Derived** (`docs/evidence/physical-f60-calibration/tools/replan.py`): 5 / 17 / 14 → about 1.44 tok/s within today's memory; 1 / 15 / 20 → about 2.1-2.2 tok/s with the iPhone's budget raised.
+- **Recorded:**
+  - The bundle, masked (LAN addresses, Windows account name), in `docs/evidence/physical-f60-calibration/cold/`.
+  - Finding F60.
+  - An update note in the F59 report.
+  - A `CLAUDE.md` status row.
+- **Not done:** any re-planned run; the shares override (production change).
+- **Found in passing:** `docs/evidence/physical-f55-coder/` still has the Windows account name in four committed files (`cold/` and `warm/` `events.jsonl` and `split.log`), unmasked. It was left as it is, pending the operator.

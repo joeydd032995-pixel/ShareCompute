@@ -4010,3 +4010,85 @@ This tests the SADE (symmetry-aware distributed execution) brief: does a symmetr
 - What is worth doing is **capability placement**: shares from measured per-layer cost, budgets unchanged. The minimal change is a shares override at `split_cluster.py:790`, a planned-vs-actual count check beside `validate_proof`, and the planner from `tools/sade_plan.py`. No probe, llama.cpp or core change.
 - It should wait for one physical calibration run on a kit with `node_timing` (no code), which decides the laptop factor the projection cannot.
 - Even the projection's best case is about 2.6 tok/s against the 10-20 target. The 0.27-0.51 s non-compute remainder that the consistent region implies is larger than anything placement can save, and it is not a symmetry question.
+
+## F60 — The first physical per-node timing: the laptop's 7 layers are 53% of a 3B token (61.5 ms a layer, 7.9× the Android phone, 17× the iPhone); re-planned from it, the split is projected at 1.43-1.44 tok/s within today's memory and about 2.1-2.2 with more of the model on the iPhone; the laptop's own first graph is 9.4 s of a 10.1 s prefill
+
+A cold run of the 3B Q8_0 capacity model on the operator's laptop, Android phone and iPhone (2026-12-18, run `20261218-153238-719d`, 16 tokens). It is the calibration run F59 ranked first: the first physical report with `node_timing`. Evidence: `docs/evidence/physical-f60-calibration/` (`cold/` is the masked all-device bundle; `tools/replan.py` re-derives everything below).
+
+**The run**
+- `PASS`, `physical_devices: true`, `matches_baseline: true` against the pinned reference.
+- All five components on commit `309d78b`, `complete: true`. Both phones' logs arrived.
+- Placement 7 / 17 / 12 + head, as F59 derived from the budgets. Thermal `NONE` (Android) and `nominal` (iPhone) throughout.
+
+**Where a token goes** (median 809.6 ms, 1.24 tok/s)
+
+| | laptop | Android | iPhone |
+|---|---|---|---|
+| decode compute per graph | **430.36 ms** | 132.67 ms | 52.83 ms |
+| per layer (head = 2.82 layers) | **61.48 ms** | 7.80 ms | 3.57 ms |
+| prefill graph | **9,405 ms** (21.9× its decode graph) | 479 ms (3.6×) | 232 ms (4.4×) |
+| decode RTT, median | 0.24 ms | 36.8 ms | 27.7 ms |
+
+- Worker compute is 615.9 ms of the token (76%). The rest, 193.7 ms (24%), is network, relay, TLS and the probe itself.
+- The laptop's 7 layers (19% of the model) are 430 ms, **53% of the token**.
+- The laptop's own counters give a decode median of 407.0 ms a graph (385.7-715.1 ms). Its first graph, the 5-token prefill, took 9,405.5 ms: 93% of the run's 10,117 ms prefill.
+- **This answers F48's open question, for this run.** F48 found prefill ended with the laptop's first graph finishing, ahead of any phone, and could not say whether that was waiting or computing; its run had no per-node compute. Here it is computing: the laptop worker's own compute counter covers it.
+- Why the laptop's prefill costs 22× its decode graph, against about 4× on each phone, is **not** established. Two candidates:
+  - its build has no SIMD (`SC_CPU compiled=none hardware=avx,avx2,fma,f16c,bmi2`);
+  - its free memory bottomed at 49.8 MiB of 3,973 (F45: 89.2).
+
+**`decode_ms` ÷ 15 is not a token's cost**
+- It gives 985.1 ms here, against a measured median of 809.6 and a mean of 823.6.
+- The reason is that `decode_ms` starts before the first `llama_sampler_sample` after prefill (`native/split/probe.cpp:124-152`). That sample absorbs the asynchronous rest of the prefill.
+- **Correction to F59.** F59's projection took `decode_ms` ÷ 15 as the measured physical step, giving 763.9-908.1 ms for 3B. Both its anchors and the non-compute remainders implied from them were biased upward.
+- F59's closing claim, that the "0.27-0.51 s" remainder exceeds anything placement can save, does not hold. The measured remainder is 193.7 ms, and the re-plans below save 109-358 ms.
+
+**Memory**
+- **iPhone:** reported `headroom_mb` 2,087 while holding 1,298.6 MiB. The kit's 1,536 MiB budget, not the phone, is the limit.
+- **Android:**
+  - It reports 3,472 MiB total and a 144 MiB low-memory threshold.
+  - Its available memory was last logged at 494 MiB, when RSS was 1,087 MiB; RSS then peaked at 1,412 MiB.
+  - Available memory is logged only when it changes, so the value at the peak is not recorded.
+  - Between the two in-run readings, RSS grew 738 MiB while available memory fell only 269 MiB. The system was reclaiming memory elsewhere.
+- **Correction to F59.** This reverses F59's memory picture. The Android phone, which has the larger budget, is the one near its real limit; the iPhone has room the budget does not let it use.
+
+**Re-plan (derived from the measured costs; nothing has run)**
+- Model: F59's T = Σnᵢcᵢ + c_head + o, with the measured 193.7 ms remainder held fixed and the F59 memory model (within 0.1 MiB of all three allocations here).
+- Constraints: a 64 MiB margin per node, at least one layer per node, and a fixed endpoint order.
+- Ranges cover the head costing 2.82 or 4.04 layers, and the laptop's mean or median graph.
+
+| Limits | Plan (L / A / I) | Token | tok/s | Memory change |
+|---|---|---|---|---|
+| today's budgets | 1 / 21 / 14 | 479-499 ms | 2.0-2.1 | Android +315 MiB beyond this run |
+| today's budgets, Android held at 17 layers | **5 / 17 / 14** | 693-700 ms | **1.43-1.44** | iPhone +157, laptop −157 MiB |
+| Android held, iPhone budget 2,048 | **1 / 15 / 20** | 452-474 ms | **2.1-2.2** | iPhone +629, Android −157, laptop −472 MiB |
+
+- Measured against F59's sweep, the point is f = 5.14, r = 7.88, with the iPhone 2.19× the Android.
+- That lies inside F59's full 3B range (1.33-2.46 tok/s), but outside the narrower regime its joint check singled out (f 3.7-4.6, r 8-12).
+
+**Verified:**
+- `cold/report.json`, `node_timing`, `workers`, `phases`, `host_memory`.
+- `laptop-worker.log` `SC_STATS`.
+- Both phones' own logs.
+- `python3 -I docs/evidence/physical-f60-calibration/tools/replan.py`.
+- Source read: `native/split/probe.cpp:63`, `:93`, `:124-152`; `scripts/split_cluster.py:790`, `:883`; `scripts/split_launcher.py:166`; `Apps/AndroidWorker/.../WorkerService.java:199` (`new_graphs` is the change in `graph_calls` per sample, not a graph rebuild).
+
+**Not verified:**
+- **No re-plan has run on a device.** The 809.6 ms step is reproduced by construction, because the remainder is defined from it. The sum model has only been tested on loopback (F59 E3, E5: within 1.3-3.2%).
+- Whether the Android phone tolerates 21 layers.
+- Whether the iPhone holds 1,928 MiB without Jetsam.
+- Whether per-layer cost is the same at other layer counts, in a warm run, or over a longer run.
+- Whether tokens stay equal when layers move from x86 to ARM.
+- Why the laptop's prefill graph is 22× its decode graph.
+- One cold run, one prompt, 15 decode graphs.
+
+**Consequence:**
+- **What the re-plan gives:**
+  - The F59 lever is confirmed as the largest available: the laptop stage is over half of every token.
+  - The lowest-risk test is **5 / 17 / 14**. It grows only the iPhone, by 157 MiB, which its measured headroom covers. It checks the model's prediction of 693-700 ms on hardware.
+  - The fastest plan within measured memory is **1 / 15 / 20**. It needs the iPhone's budget raised as well.
+  - Both plans also take memory off the 4 GB laptop: 157 or 472 MiB, at a 49.8 MiB floor. Both should cut the 9.4 s prefill, since prefill is almost all laptop.
+- **What running them needs:**
+  - A shares override separate from the budgets at `split_cluster.py:790`, plus a planned-vs-realized layer-count check. That is F59 step (f), a production change.
+  - The probe already accepts any shares.
+- **What it does not reach:** 10-20 tok/s is still out of reach. At 1 / 15 / 20, the 193.7 ms remainder would be about 43% of the token. Its largest known part is the 0.608 MB logits row from the last node (F52, F56). That makes the probe-side sampler (`SC_BACKEND_SAMPLING=1`, loopback only) the next candidate.

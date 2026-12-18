@@ -22,7 +22,9 @@ Every other symmetry in the brief reduces decisions at best:
 
 What *is* a symmetry here is that every repeating layer of the two Q8_0 models is byte- and type-identical. That is why one number per device predicts any placement. It makes the asymmetry cheap to exploit; it is not where the time goes.
 
-**On the devices the gain is derived, not measured.** No physical report has ever recorded per-device compute.
+> **Update (F60, 2026-12-18).** The calibration run this report ranks first has happened: a cold 3B run with per-device compute (`docs/evidence/physical-f60-calibration/`). Per layer: laptop 61.5 ms, Android 7.8, iPhone 3.6. The laptop's 7 layers are 53% of a token. Two things below are corrected by it. The physical steps this report used (`decode_ms` ÷ 15) overstate a token, so the 0.27-0.51 s remainder it implies is too high: the measured remainder is 193.7 ms. And the Android phone, not the iPhone, is the one near its real memory limit. Re-planned from measured costs: 5 / 17 / 14 → about 1.44 tok/s within today's memory, 1 / 15 / 20 → about 2.1-2.2 tok/s with the iPhone's budget raised. Neither has run. See F60.
+
+**On the devices the gain is derived, not measured.** No physical report had recorded per-device compute when this was written.
 - Constraining the unknown device speeds by the decode steps actually measured on hardware, capability placement would take Coder from **1.41–1.53 to about 1.6–2.6 tok/s** and the 3B from **1.10–1.31 to about 1.3–2.5 tok/s**.
 - That is an order of magnitude short of the operator's 10–20 tok/s target.
 - The one assumption under which both models' steps fit a common remainder leaves 0.27–0.51 s of every token outside compute. Symmetry cannot touch that remainder.
