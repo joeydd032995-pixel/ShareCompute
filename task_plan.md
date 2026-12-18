@@ -44,6 +44,11 @@ address space or a model larger than the three devices together.
    ever taken; (c) backend sampling on loopback through the F49 counting proxy (removes the 0.608 MB logits return);
    (d) an A/B of the CPU compile flags (the phone builds log no ARM dotprod/i8mm; x86 AVX is forced off). Quality
    cost of the smaller models is in F53. Nothing in this item has run on a device.
+   **SADE (F59, loopback only):** symmetry ideas do not add speed here: graph reuse, the one that removes work, is
+   already on. Placing layers by measured per-device speed instead of by budget cut a loopback token 10-15% with
+   equal tokens, and is derived to give about 1.6-2.6 tok/s on the devices. Next: (e) one physical run on a kit with
+   `node_timing` to measure each device's per-layer cost (no code); (f) only then the shares override in
+   `split_cluster.py:790` plus a planned-vs-actual layer-count check, from `docs/evidence/f59-sade-loopback/tools/sade_plan.py`.
 
 See [the three-device setup and proof guide](docs/THREE-DEVICE-MODEL-SPLIT.md).
 `Sources/ShareComputeCore` remains unchanged and dependency-free. Historical MLX and

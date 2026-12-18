@@ -1066,3 +1066,18 @@ Operator asked that every device's logs be downloadable from any one device, fro
 - **Log bundle:** after `report.json` is final, the coordinator sends each connected worker `{"op":"logs"}`. The worker opens a solicited `logs` connection (pinned TLS, node token), uploads its own log, and receives `bundle_logs`'s ZIP: report, events, laptop logs, `devices/<node>/`, `contents.json`. Laptop: **Download all logs**. Android: **Share all devices' logs**. iPhone: **Share logs from all devices**. The ZIP never includes the pairing folder or keys (tested).
 - Tests: `test_split_cluster.py` 92 OK (two new), `test_split_launcher.py` 14 OK (export test extended), the full `verify_split_runtime.py` gate passed with the new device-logs check, including worker death. Android `javac -Xlint:all` clean against Robolectric's android-all 14 jar (no SDK here). Swift not compiled here; CI's iOS simulator job now asserts the app sent its log and saved the bundle.
 - **Not done:** any physical run. An app installed before this change does not answer and its log is listed as missing.
+
+## 2026-12-18 — F59: SADE (symmetry-aware distributed execution) investigation, loopback only
+
+The operator asked whether symmetry ideas (equivariant updates, worker equivalence classes, fundamental domains, local communication graphs, Lyapunov functions, barrier-free execution, symmetric tensor partitioning, reusable templates) reduce *actual* work in the split, not merely scheduling decisions. No production file was changed.
+
+- **Mapped** the per-token path, the coordinator and relay, `ShareComputeCore` and the simulations, and every recorded measurement (`research_notes/ShareCompute SADE/`). The native split does not use `ShareComputeCore` at all.
+- **Ran on loopback** (`docs/evidence/f59-sade-loopback/`): 40 harness runs and 5 production-coordinator runs, all with tokens equal to the pinned reference.
+  - E1 graph reuse: −94% upload a token, already on.
+  - E2 the laptop's layers inside the probe: one link fewer, time within noise.
+  - E3/E5 capability placement, pre-registered: −14.6% Coder, −14.0% 3B under the real budgets.
+  - E6 a 2×2 interleaved over four rounds: placement −10.4% ± 3.3, locality within noise.
+  - E4 relay TLS: about 0.75 ms a token.
+- **Built** `tools/sade_plan.py`, a planner that searches splits under the budgets, realizes them as `tensor_split` shares and checks them against llama.cpp's own formula. Its self-test and negative control pass. Also built `tools/physical_projection.py`, the derived device projection.
+- **Wrote** `reports/ShareCompute SADE feasibility.md` (all nine deliverables) and finding F59.
+- **Not done:** any physical run, any production change. An automated map spot-check was stopped before it reported, after the operator asked to stop using multi-agent workflows; the report's own references were checked by hand.

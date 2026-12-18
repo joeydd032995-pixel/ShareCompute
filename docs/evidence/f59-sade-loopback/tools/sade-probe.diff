@@ -1,0 +1,23 @@
+--- native/split/probe.cpp
++++ sade-probe.cpp (research only; not built by any production script)
+@@ -87,7 +87,10 @@
+ #endif
+         }
+         auto params = llama_model_default_params();
+-        params.n_gpu_layers = endpoints.empty() ? 0 : 999;
++        // SADE experiment E2: n_gpu_layers = n_layer + 1 - k keeps layers 0..k-1 on this process's own CPU backend
++        // (llama-model.cpp:1612-1620), so the co-located node needs no RPC worker, relay hop or weight upload.
++        params.n_gpu_layers = cfg.value("n_gpu_layers", endpoints.empty() ? 0 : 999);
++        fprintf(stderr, "SADE_N_GPU_LAYERS %d\n", params.n_gpu_layers);
+         params.split_mode = LLAMA_SPLIT_MODE_LAYER;
+         params.devices = devices.data();
+         params.tensor_split = shares.empty() ? nullptr : shares.data();
+@@ -102,7 +105,7 @@
+         require(n > 0 && n <= 256, "prompt must contain 1..256 tokens"); input.resize(n);
+         auto ctx_params = llama_context_default_params();
+         ctx_params.n_ctx = 512; ctx_params.n_batch = 256; ctx_params.n_ubatch = 64;
+-        ctx_params.n_threads = 2; ctx_params.n_threads_batch = 2;
++        ctx_params.n_threads = cfg.value("threads", 2); ctx_params.n_threads_batch = cfg.value("threads", 2);
+         // Opt-in (speed experiment E3): sample greedily inside the compute graph on the device holding the
+         // output layer, so the 0.6 MB F32 logits row stays off the last link. The chain must outlive the
+         // context, and the same chain is the CPU sampler below, which returns the backend's token when

@@ -3930,3 +3930,83 @@ CI run 44450905094 on `51706cb` (PR #55), jobs `android-arm` and `ios-arm`, each
 **Not verified:** nothing here says how fast either variant runs. No variant has been installed on a device. Whether `sdot`/`smmla` in the library means the Q8_0 matrix kernels use them on the path this model takes was not checked; the count says the instructions exist, not that they are hot. Whether tokens stay equal is unknown (F52: rounding), and the kit's token gate compares against a reference recorded on Linux x86. The variants crash on a CPU without the feature, so they are for the operator's two phones only. The counts come from a debug-free Release build disassembled whole, so they include every kernel in the archive.
 
 **Consequence:** the ARM A/B is ready to run. Install `split-android-apk-dotprod` and `split-ios-ipa-i8mm` over the current apps, run the same `coder` profile twice (cold then warm, as in F55 and F57), and compare `generation.decode_ms` and `prefill_ms` with F57's 9.83 s / 2.40 s cold and 10.12 s / 3.30 s warm. Each phone's log line `native_cpu` should now read `compiled=neon,dotprod ...` on Android and `compiled=neon,dotprod,i8mm ...` on the iPhone; if it still reads `compiled=neon` the wrong app is installed. If the report says FAIL, read `generation` first: a token mismatch with sane timings is the rounding caveat, not a broken build.
+
+## F59 — Of the symmetries in the split, only decode-step graph reuse removes actual work, and it is already on upstream; the measurable speed-up comes from breaking symmetry: placing layers by measured speed cut a loopback token by 10-15% with equal tokens, and on the devices it is derived to reach at most about 1.6-2.6 tok/s
+
+This tests the SADE (symmetry-aware distributed execution) brief: does a symmetry reduce **actual** work (bytes, round trips, device time, memory), not just the number of scheduling decisions? Everything ran on loopback in this container: 40 harness runs and 5 production-coordinator runs, every one with tokens equal to the pinned reference. Raw data and tools: `docs/evidence/f59-sade-loopback/`. Report: `reports/ShareCompute SADE feasibility.md`. The A–H assessment and subsystem maps: `research_notes/ShareCompute SADE/`.
+
+**Template reuse is the one symmetry that removes actual work** (E1, Coder 1.5B and 3B Q8_0)
+- Consecutive decode steps build the same graph. llama.cpp reuses it (`.deps/llama-split/src/llama-context.cpp:1409`), and the RPC client sends `RPC_CMD_GRAPH_RECOMPUTE` instead of the serialized graph (`ggml/src/ggml-rpc/ggml-rpc.cpp:1074`).
+- With `LLAMA_GRAPH_REUSE_DISABLE=1` (`llama-context.cpp:280`) the upload per token per link rises:
+  - Coder: from 0.009 MB to 0.097 / 0.198 / 0.143 MB;
+  - 3B: from 0.011 MB to 0.113 / 0.258 / 0.189 MB.
+- So reuse saves 94% of the upload, 0.42 and 0.53 MB a token, and about 2.2 ms of non-compute time on Coder (4.34 vs 6.56 ms). Round trips and token time are unchanged.
+- It is on by default, so there is no further gain to take.
+
+**Worker symmetry gives nothing on the real kit**
+- The worker permutation group of the operator's kit is trivial. The laptop (x86, no SIMD build, 768 MiB), Android (NEON+dotprod, 2,048 MiB) and iPhone (NEON+dotprod+i8mm, 1,536 MiB) differ in hardware, build and budget.
+- Fundamental-domain pruning would be **wrong** even for two equally fast phones: their budgets differ, so swapping them is not a symmetry of the feasible set.
+- Equivariant input derivation (about 3.9 KB per link per token, about 2 ms, no round trip), barrier removal (about 1 ms) and Lyapunov re-balancing (every re-plan is a 34-98 s reload) each remove little or no work.
+- Head-symmetric tensor partitioning is measured slower (F49). It is also structurally impossible three ways: all three kit models have 2 KV heads (14/2, 12/2, 16/2).
+
+**Layer homogeneity is what the speed-up rests on**
+- Every repeating layer of the two Q8_0 models is byte- and type-identical (49,737,728 and 81,913,856 B, from the GGUF tables).
+- That made a three-parameter model, T = Σ nᵢcᵢ + c_head + o, accurate enough to be pre-registered.
+- The 0.5B Q4_K_M is **not** homogeneous: it has two layer classes of 10,883,840 and 9,717,248 B.
+
+**The speed-up exploits asymmetry**
+- Set-up: the "laptop" worker gets 1 thread on its own core and the "phones" 2 threads; a layer split computes one stage at a time.
+- Each prediction was written before the run (`tools/e3_predict.py`, `e5_predict.py`, `e6_predict.py`):
+
+| Run | Placement | Token time | Prediction error |
+|---|---|---|---|
+| E3, Coder | budget → capability | 265.8 → 227.1 ms (−14.6%) | −3.2% |
+| E3, Coder | inverse | 311.7 ms | −1.3% |
+| E5, 3B under the real budgets | budget 7/17/12+head → capability 1/23/12+head | 536.4 → 461.1 ms (−14.0%) | −2.9% |
+
+- In E5 the sum of the workers' decode compute fell from 534 to 470 ms a token. Peaks were 90 / 1,820 / 1,299 MiB, all within budget.
+- E6 ran placement × locality, four interleaved rounds, because host speed drifted 10-15% between sessions:
+  - capability placement −10.4% ± 3.3, negative in all four rounds;
+  - the laptop's layers computed inside the probe (a research copy of the probe, `tools/sade-probe.diff`): +0.8% ± 1.4 at the budget placement and −3.4% ± 3.7 at the capability placement;
+  - both together −13.5% ± 3.8.
+- Locality removes a link, a round trip a token, the laptop worker's buffer (297.0 MiB Coder, 562.2 MiB 3B) and its per-run upload: 298,844,200 B in 15.1 s in F57 warm (`docs/evidence/physical-f57-cpu-report/warm/report.json`, `phases` `upload:laptop`). On loopback it removes no measurable time.
+- **E4 (relay):** TLS costs about 0.75 ms a token, and everything outside worker compute is 2-3% of a loopback token.
+
+**The planner prototype and the physical projection**
+- `tools/sade_plan.py` (standard library only) searches contiguous splits under the budgets.
+- It realizes a plan as `tensor_split` shares and re-checks it against a float32 re-implementation of `llama-model.cpp:1599-1637`.
+- It reproduces all eight recorded placements, realizes every 3-way split of 24, 28 and 36 layers exactly, and re-derives E5's plan.
+- A shifted-boundary negative control fails 1,284 of 1,292 cases.
+- `tools/physical_projection.py` derives what capability placement would be worth on the devices:
+  - the laptop's per-layer cost is set to f times this host's, with f = 3.7-4.6 or 7.5-9.2. The two loopback hosts disagree 2.1× on Q8_0 but not on the 0.5B the laptop ran alone;
+  - the phones are taken 2-12× faster than the laptop;
+  - every combination must leave at least 25 ms of each recorded physical step outside compute.
+- 18 of 40 combinations fit both models' steps:
+  - Coder: 1.41-1.53 → 1.61-2.62 tok/s;
+  - 3B: 1.10-1.31 → 1.33-2.46 tok/s.
+- The only combinations where one non-compute remainder fits both models put that remainder at 0.27-0.51 s a token, and give 1.69-2.05 (Coder) and 1.48-2.19 tok/s (3B).
+- Capability placement leaves the laptop one layer in every case.
+
+**Verified:**
+- The runs and their summaries: `docs/evidence/f59-sade-loopback/runs/*.json`, with token checks against `native/split/reference-coder.json` and `reference-capacity.json`.
+- `coordinator/*.report.json`, all `PASS`.
+- `python3 -I docs/evidence/f59-sade-loopback/tools/sade_plan.py` → `all_ok: true`.
+- `python3 -I docs/evidence/f59-sade-loopback/tools/physical_projection.py --summary`.
+- Source read: `scripts/split_cluster.py:32`, `:628-654`, `:789-790`; `scripts/split_launcher.py:166`; `native/split/probe.cpp:66`, `:72`, `:90`, `:93`, `:104`; `native/split/CMakeLists.txt:17-18`; `.deps/llama-split/src/llama-model.cpp:1599-1637`; `llama-context.cpp:280-281`, `:1409`; `ggml-rpc.cpp:1074`, `:2178`.
+- `ShareComputeCore` is not used by the native split: a grep for its types over `native/`, `scripts/split_*.py` and both worker apps finds nothing (`research_notes/ShareCompute SADE/core_planner_simulations.md` §4).
+
+**Not verified:**
+- **Nothing ran on a physical device.**
+- The heterogeneity was a thread and core restriction on one x86 Xeon, not an ARM phone.
+- No device's per-layer cost has ever been measured, because no physical report has `node_timing`. The device projection is therefore derived (D), and its inputs disagree with each other by 2×.
+- Whether moving layers from the x86 laptop to the ARM phones keeps tokens equal is unknown (F52 rounding).
+- Whether Android tolerates up to 1,820 MiB (3B plan) under its low-memory killer is unknown.
+- What co-location saves on the 2-core laptop, where probe, worker and relay contend, is unknown.
+- One prompt, greedy, 16 or 32 tokens.
+- The map spot-check workflow was stopped before it reported; the report's own `file:line` claims were re-checked by hand.
+
+**Consequence:**
+- SADE's symmetry ideas are not a route to speed here, and none of them goes into `ShareComputeCore`.
+- What is worth doing is **capability placement**: shares from measured per-layer cost, budgets unchanged. The minimal change is a shares override at `split_cluster.py:790`, a planned-vs-actual count check beside `validate_proof`, and the planner from `tools/sade_plan.py`. No probe, llama.cpp or core change.
+- It should wait for one physical calibration run on a kit with `node_timing` (no code), which decides the laptop factor the projection cannot.
+- Even the projection's best case is about 2.6 tok/s against the 10-20 target. The 0.27-0.51 s non-compute remainder that the consistent region implies is larger than anything placement can save, and it is not a symmetry question.

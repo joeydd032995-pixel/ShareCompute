@@ -1,0 +1,19 @@
+{
+ "calibration": {
+  "c_slow_ms_per_layer": 13.24,
+  "c_fast_ms_per_layer": 7.01,
+  "c_head_ms": 30.85,
+  "o_ms": 1.35,
+  "predicted_token_ms": {
+   "budget (6/13/9+head)": 265.8,
+   "capability (1/14/13+head)": 234.6,
+   "inverse (14/7/7+head)": 315.7
+  }
+ },
+ "predicted_token_ms": {
+  "budget, rpc (e3-budget)": 265.9,
+  "capability, rpc (e3-cap)": 234.7,
+  "budget, local (e6-bl)": 265.4,
+  "capability, local (e6-cl)": 234.2
+ }
+}
