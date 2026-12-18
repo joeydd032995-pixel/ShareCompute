@@ -1101,3 +1101,27 @@ The operator sent the all-device log bundles of a cold and a warm 3B Q8_0 run. B
   - A `CLAUDE.md` status row.
 - **Not done:** any re-planned run; the shares override (production change).
 - **Found in passing:** `docs/evidence/physical-f55-coder/` still has the Windows account name in four committed files (`cold/` and `warm/` `events.jsonl` and `split.log`), unmasked. It was left as it is, pending the operator.
+
+## 2026-12-18 — F61: the 1 / 15 / 20 speed plan, built and run on loopback
+
+The operator approved the production change for 1 / 15 / 20 only ("Just 1/15/20").
+
+- **Built** (commit `339158b`):
+  - `split_cluster.py --layers L A I`, from a float32 mirror of llama.cpp's placement formula with a half-layer margin.
+  - A placement check in `validate_proof`, and a `placement` block on every report.
+  - A clearer refusal when a phone joins with a stale budget.
+  - In the launcher, a **Layer split** choice. Its **Speed plan** (3B capacity model only) raises the iPhone's budget to 2,048 MiB, keeps the token and pin, and tells the operator to restart the iPhone app and rescan.
+  - The phone apps are unchanged.
+- **Tests:**
+  - `test_split_cluster.py`: 100 OK. That includes 8 new tests: the F60 placement reproduction, all 946 three-way plans of 36 and 28 layers, and the gate in both directions.
+  - `test_split_launcher.py`: 21 OK, 7 new.
+  - `validate-agents.py` passes.
+  - The dashboard was checked in headless Chromium.
+  - Without the margin, proportional shares misplace 192 of the 946 plans.
+- **Loopback** (runtime rebuilt from `339158b`, `docs/evidence/f61-layer-plan-loopback/`):
+  - The plan PASSes with 0 / 1-15 / 16-36, allocations 89.9 / 1,191.1 / 1,927.5 MiB, and tokens equal to the reference.
+  - The default PASSes unchanged, with the same combined bytes as F60.
+  - The 36-layer plan on the 28-layer Coder model FAILs at the new check, although its tokens matched.
+  - Median token time is the same both ways on one CPU (419.9 vs 420.3 ms), so speed is untested.
+- **Recorded:** finding F61, a `CLAUDE.md` row, the operator guide's "Speed plan" section, and `task_plan.md` (f).
+- **Not done:** any physical run; 5 / 17 / 14 in the kit; the F55 account-name masking (still waiting for the operator).

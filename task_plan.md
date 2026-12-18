@@ -53,6 +53,10 @@ address space or a model larger than the three devices together.
    the laptop's 7 layers are over half of every token. Re-planned: 5 / 17 / 14 (about 1.44-1.70 tok/s, within today's
    memory) and 1 / 15 / 20 (about 2.1-2.5, needs the iPhone's budget raised to 2,048 MiB). Next: (f) as above, then run
    5 / 17 / 14 first to test the cost model on hardware before 1 / 15 / 20. (f) is a production change and waits for the operator.
+   **(f) done for 1 / 15 / 20 only, F61 (operator's choice: "Just 1/15/20"):** `split_cluster.py --layers` and the dashboard's
+   **Layer split: Speed plan** (3B capacity model only, iPhone budget 2,048 MiB). The gate checks the realised layers against
+   the plan. On loopback it places exactly 1 / 15 / 20, with tokens equal to the reference and allocations within 0.6 MiB of F60's
+   model. Next: (g) one physical 3B run with the speed plan. The operator restarts the iPhone app and rescans its QR code first.
 
 See [the three-device setup and proof guide](docs/THREE-DEVICE-MODEL-SPLIT.md).
 `Sources/ShareComputeCore` remains unchanged and dependency-free. Historical MLX and

@@ -104,6 +104,28 @@ checked against tokens recorded from a single-process run on Linux (`native/spli
 devices.** Reproduce with `python3 scripts/download_split_model.py --profile coder` (or `qwen3b-q4`) and `split_cluster.py loopback --reference`.
 Their quality against the 3B Q8_0 model is in F53 (`evidence/f53-model-quality/`).
 
+## Speed plan for the 3B model (laptop 1 / Android 15 / iPhone 20)
+
+By default each device gets a share of the layers in proportion to its memory budget. For the 3B capacity model
+that puts 7 layers on the laptop, which F60 measured as over half of every token. The laptop is 6-8 times slower
+per layer than the Android phone and 14-17 times slower than the iPhone.
+
+The dashboard's **Layer split** list offers one other choice, for the 3B capacity model only: **Speed plan**.
+- The laptop keeps 1 layer, the Android phone takes 15, and the iPhone takes 20 plus the output layer.
+- The iPhone's budget rises from 1,536 to 2,048 MiB, because it needs about 1,928 MiB.
+- F60 predicts about 2.1-2.5 tokens/s. **That has not been measured on the devices.** On loopback the plan places exactly those
+  layers, with tokens equal to the reference, so it is still a capacity run (F61, `evidence/f61-layer-plan-loopback/`).
+
+Before the first run with it:
+
+1. Choose **3B capacity test**, then **Speed plan**, then press **Start test**.
+2. On the iPhone, close the app completely and reopen it. It keeps its old budget until it restarts.
+3. Scan the iPhone's new QR code. The old pairing is refused. The Android phone's pairing is unchanged.
+
+Switching back to **By memory budget** returns the iPhone to 1,536 MiB, so the same restart and scan are needed then.
+From the command line, the same plan is `split_cluster.py init --budgets 768 2048 2048` and then
+`split_cluster.py coordinator … --layers 1 15 20`. The gate fails a run whose layers land anywhere else.
+
 ## Get the builds
 
 1. Check out `main`.

@@ -4098,3 +4098,49 @@ They are the first physical reports with `node_timing`: the calibration F59 rank
   - A shares override separate from the budgets at `split_cluster.py:790`, plus a planned-vs-realized layer-count check. That is F59 step (f), a production change.
   - The probe already accepts any shares.
 - **What it does not reach:** 10-20 tok/s is still out of reach. At 1 / 15 / 20 warm, the 152 ms remainder would be about 38% of the token. Its largest known part is the 0.608 MB logits row from the last node (F52, F56). That makes the probe-side sampler (`SC_BACKEND_SAMPLING=1`, loopback only) the next candidate.
+
+## F61 — The F60 1 / 15 / 20 plan is now a kit option for the 3B model, and on loopback it places exactly 1 / 15 / 20 with tokens equal to the reference and allocations within 0.6 MiB of F60's memory model; a plan that does not fit the model is refused instead of passing under another split
+
+**What was built** (commit `339158b`, production code):
+
+- **`--layers L A I`** on the coordinator (`scripts/split_cluster.py:960`). It places exactly that many repeating layers on laptop, Android and iPhone. The output layer goes to the iPhone, as llama.cpp always places it on the last endpoint. Without the option, layers are divided by memory budget as before.
+- **`placed_layers`** (`split_cluster.py:599`) mirrors the pinned placement formula (`.deps/llama-split/src/llama-model.cpp:1602-1624` at `4da6337`): float32 running sums normalised into split points, then `std::upper_bound` of `il/(n_layer+1)`. From budgets 768 / 2048 / 1536 on 36 layers it gives laptop 0-6, Android 7-23 and iPhone 24-36, which is what both F60 physical reports recorded. The output layer is logged as `layer 36`, so it appears in the iPhone's list (F60's iPhone "13 layers" are 12 plus the output).
+- **`layer_plan`** (`split_cluster.py:616`) sets each split point half a layer inside its boundary and checks the result against `placed_layers` before use. The margin is needed. Proportional shares with no margin misplace **192 of the 946** three-way plans of a 36- or 28-layer model, because float rounding lands on a boundary. With the margin, all 946 are placed exactly (`LayerPlanTests`).
+- **The proof gate** (`validate_proof`, `split_cluster.py:699`) now compares the run's own layer log with the plan and names both placements if they differ. Every report records its `placement`, a failed one included.
+- **The kit** (`scripts/split_launcher.py:36`) offers one plan, for the 3B capacity model only: laptop 1 / Android 15 / iPhone 20, with the iPhone's budget raised from 1,536 to 2,048 MiB.
+  - `prepare_pairing` (`:159`) keeps the token and pin, so only the phone whose budget changed must scan again. The dashboard says so until that phone has joined (`:141`).
+  - A join with a stale budget is refused with both numbers and what to do (`split_cluster.py:232`), not "Runtime or memory budget mismatch".
+- **No phone app changes.** Both apps take the budget from the QR pairing and accept 64-4,096 MiB (`WorkerModel.swift:325`, `WorkerSession.java:59`). Both keep their native listener's budget until the app restarts (`WorkerModel.swift:363-365`, `NativeHost.java:15-17`), which is why the operator must restart the iPhone app.
+
+**Run on loopback** (`docs/evidence/f61-layer-plan-loopback/`, runtime rebuilt from `339158b`, `build.complete: true`):
+
+| Run | Placement | Allocated, MiB (laptop / Android / iPhone) | Result |
+|---|---|---|---|
+| 3B, `--layers 1 15 20`, budgets 768 / 2048 / 2048 | 0 / 1-15 / 16-36 | 89.9 / 1,191.1 / 1,927.5 | PASS, tokens equal to `reference-capacity.json` |
+| 3B, kit default | 0-6 / 7-23 / 24-36 | 562.2 / 1,348.3 / 1,298.6 | PASS; combined 3,364,962,304 B, the same as F60 |
+| Coder 1.5B (28 layers), `--layers 1 15 20` | 0 / 1-12 / 13-28 | — | FAIL, by the placement check |
+
+- F60's memory model predicted 90.5 / 1,191.2 / 1,927.6 MiB for the plan. The measured allocations are within 0.6 MiB.
+- The plan still exceeds the largest budget, 2,048 MiB (3,364,438,016 B combined), so it remains a capacity run.
+- The Coder run is the negative control. Its tokens matched the Coder reference, so without the new check it would have been a PASS under a placement nobody asked for.
+
+**Verified:**
+- `python3 scripts/test_split_cluster.py -v` gives 100 tests, OK. That includes 8 in `LayerPlanTests`, among them the exhaustive 946-plan case and the F60 placement reproduction.
+- `python3 scripts/test_split_launcher.py -v` gives 21 tests, OK, 14 before this change.
+- `python3 scripts/validate-agents.py` passes.
+- The three loopback runs above.
+- The dashboard in headless Chromium: the plan is selectable only with the 3B model, the choice resets to the default when another model is picked, and the iPhone notice appears.
+
+**Not verified:**
+- **Nothing has run on a device.** The predicted 2.1-2.5 tok/s is F60's derivation, made from two runs on one prompt. Loopback cannot test it: the median token was 419.9 ms with the plan and 420.3 ms without, as expected when all three nodes share one CPU.
+- Whether the iPhone holds 1,928 MiB without Jetsam. F60 saw about 2,080 MB headroom at 1,299 MiB.
+- Whether the Android phone, now at 1,191 MiB, is safer than at 1,348 MiB.
+- Whether tokens stay equal on the devices when 6 layers move from the x86 laptop to the ARM phones. Loopback is x86 throughout.
+- That the iPhone app shows a clear message when the laptop refuses its stale pairing. The refusal text is printed in the coordinator log. What the app displays is unchanged and was not checked.
+- The Windows kit build. CI builds it; this container cannot.
+
+**Consequence:**
+- The next physical step is one 3B run with **Layer split: Speed plan** on the dashboard. Close and reopen the iPhone app first, then scan its new QR code.
+- Its `node_timing` tests F60's model directly: the laptop stage should fall from about 344-430 ms to one layer, and the iPhone stage should rise to 20 layers plus the output.
+- If tokens differ, that is the x86-to-ARM question, not the plan. The gate has already shown the layers are where the plan put them.
+- 5 / 17 / 14 was not added (the operator chose 1 / 15 / 20 only). With `--layers` it is one option away, and `layer_plan` already realises it exactly.
