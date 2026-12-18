@@ -1082,18 +1082,20 @@ The operator asked whether symmetry ideas (equivariant updates, worker equivalen
 - **Wrote** `reports/ShareCompute SADE feasibility.md` (all nine deliverables) and finding F59.
 - **Not done:** any physical run, any production change. An automated map spot-check was stopped before it reported, after the operator asked to stop using multi-agent workflows; the report's own references were checked by hand.
 
-## 2026-12-18 — F60: first physical per-node timing (cold 3B run), re-plan from it
+## 2026-12-18 — F60: first physical per-node timing (cold and warm 3B runs), re-plan from it
 
-The operator sent the all-device log bundle of a cold 3B Q8_0 run: `PASS`, tokens equal, one commit (`309d78b`) on all five components, both phones' logs present. It is the first physical report with `node_timing`, the calibration F59 ranked first.
+The operator sent the all-device log bundles of a cold and a warm 3B Q8_0 run. Both were `PASS` with identical tokens, one commit (`309d78b`) on all five components, and both phones' logs present. They are the first physical reports with `node_timing`, the calibration F59 ranked first.
 
 - **Measured:**
-  - Decode compute per graph: laptop 430.4 ms (7 layers), Android 132.7 ms (17), iPhone 52.8 ms (12 + head). So 61.5 / 7.8 / 3.6 ms a layer; the laptop's stage is 53% of a 809.6 ms token.
-  - The laptop's first graph is 9,405 ms of a 10,117 ms prefill.
-  - `decode_ms` ÷ 15 (985 ms) overstates a token, which biased F59's projection.
-  - The iPhone reported 2,087 MB headroom; the Android phone was near its real memory limit.
-- **Derived** (`docs/evidence/physical-f60-calibration/tools/replan.py`): 5 / 17 / 14 → about 1.44 tok/s within today's memory; 1 / 15 / 20 → about 2.1-2.2 tok/s with the iPhone's budget raised.
+  - Per layer: laptop 61.5 ms cold and 49.2 warm, Android 7.8, iPhone 3.5-3.6. The laptop's stage is 51-53% of a token (809.6 ms cold, 680.8 warm).
+  - The phones repeat within 1.6%; the laptop was 20% slower cold.
+  - The laptop's first graph is most of prefill (9.4 s cold, 5.1 s warm).
+  - `decode_ms` ÷ 15 overstates a token, which biased F59's projection.
+  - The iPhone reported about 2,080 MB headroom; the Android phone was near its real memory limit.
+  - Warm, the cache served every cacheable weight on both phones, none rejected.
+- **Derived** (`docs/evidence/physical-f60-calibration/tools/replan.py`): the same plans from both runs. 5 / 17 / 14 → about 1.44-1.70 tok/s within today's memory; 1 / 15 / 20 → about 2.1-2.5 tok/s with the iPhone's budget raised.
 - **Recorded:**
-  - The bundle, masked (LAN addresses, Windows account name), in `docs/evidence/physical-f60-calibration/cold/`.
+  - Both bundles, masked (LAN addresses, Windows account name), in `cold/` and `warm/`.
   - Finding F60.
   - An update note in the F59 report.
   - A `CLAUDE.md` status row.

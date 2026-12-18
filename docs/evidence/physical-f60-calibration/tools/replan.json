@@ -1,429 +1,902 @@
 {
- "source": "cold/report.json (run 20261218-153238-719d), laptop-worker.log, Android device log",
- "measured": {
-  "decode_compute_ms_per_graph": {
-   "laptop": 430.36,
-   "android": 132.67,
-   "iphone": 52.83
+ "cold": {
+  "source": "cold/report.json (run 20261218-153238-719d), laptop-worker.log, both phones' logs",
+  "measured": {
+   "decode_compute_ms_per_graph": {
+    "laptop": 430.36,
+    "android": 132.67,
+    "iphone": 52.83
+   },
+   "layers_held": {
+    "laptop": 7,
+    "android": 17,
+    "iphone": 12
+   },
+   "other_ms": 193.73,
+   "median_token_ms": 809.591,
+   "tok_s_median": 1.235,
+   "decode_ms_over_15": 985.1,
+   "mean_token_ms": 823.6,
+   "laptop_per_graph_ms": {
+    "prefill": 9405.5,
+    "decode_median": 407.0,
+    "decode_min": 385.7,
+    "decode_max": 715.1
+   },
+   "prefill_graph_ms": {
+    "laptop": 9405.4,
+    "android": 478.7,
+    "iphone": 232.0
+   },
+   "prefill_ms": 10116.9122,
+   "prefill_over_decode_graph": {
+    "laptop": 21.9,
+    "android": 3.6,
+    "iphone": 4.4
+   },
+   "decode_rtt_median_ms": {
+    "laptop": 0.24,
+    "android": 36.828,
+    "iphone": 27.673
+   },
+   "alloc_mib": {
+    "laptop": 562.2,
+    "android": 1348.3,
+    "iphone": 1298.6
+   },
+   "laptop_available_at_start_mib": 1373.6,
+   "laptop_min_available_mib": 49.8,
+   "checksum_mib_per_s": 88.0,
+   "split_generation_ms": 460640.0,
+   "bytes_to_worker": {
+    "laptop": 573890422,
+    "android": 1393375362,
+    "iphone": 1314271211
+   },
+   "android": {
+    "total_mib": 3472,
+    "low_threshold_mib": 144,
+    "peak_rss_mib": 1412,
+    "lowest_avail_logged_mib": 494,
+    "rss_at_that_reading_mib": 1087
+   },
+   "iphone_headroom_mb_at_peak_alloc": 2087
   },
-  "layers_held": {
-   "laptop": 7,
-   "android": 17,
-   "iphone": 12
-  },
-  "other_ms": 193.73,
-  "median_token_ms": 809.591,
-  "tok_s_median": 1.235,
-  "decode_ms_over_15": 985.1,
-  "mean_token_ms": 823.6,
-  "laptop_per_graph_ms": {
-   "prefill": 9405.5,
-   "decode_median": 407.0,
-   "decode_min": 385.7,
-   "decode_max": 715.1
-  },
-  "prefill_graph_ms": {
-   "laptop": 9405.4,
-   "android": 478.7,
-   "iphone": 232.0
-  },
-  "prefill_ms": 10116.9122,
-  "prefill_over_decode_graph": {
-   "laptop": 21.9,
-   "android": 3.6,
-   "iphone": 4.4
-  },
-  "decode_rtt_median_ms": {
-   "laptop": 0.24,
-   "android": 36.828,
-   "iphone": 27.673
-  },
-  "alloc_mib": {
-   "laptop": 562.2,
-   "android": 1348.3,
-   "iphone": 1298.6
-  },
-  "laptop_min_available_mib": 49.8,
-  "android": {
-   "total_mib": 3472,
-   "low_threshold_mib": 144,
-   "peak_rss_mib": 1412,
-   "lowest_avail_logged_mib": 494,
-   "rss_at_that_reading_mib": 1087
-  }
+  "plans": [
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "mean",
+    "constraints": "kit budgets (768/2048/1536)",
+    "c_ms_per_layer": {
+     "laptop": 61.48,
+     "android": 7.804,
+     "iphone": 3.565
+    },
+    "predicted_now_ms": 809.6,
+    "plan": {
+     "laptop": 1,
+     "android": 21,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1662.9,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 80.1,
+    "shares": [
+     0.013514,
+     0.567568,
+     0.418919
+    ],
+    "predicted_ms": 479.1,
+    "saving_ms": 330.5,
+    "tok_s": 2.09,
+    "projected_token_ms": 479.1,
+    "tok_s_from_measured_step": 2.09
+   },
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "mean",
+    "constraints": "kit budgets, Android held at this run's allocation",
+    "c_ms_per_layer": {
+     "laptop": 61.48,
+     "android": 7.804,
+     "iphone": 3.565
+    },
+    "predicted_now_ms": 809.6,
+    "plan": {
+     "laptop": 5,
+     "android": 17,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 405.0,
+     "android": 1348.4,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 64.9,
+    "shares": [
+     0.121622,
+     0.459459,
+     0.418919
+    ],
+    "predicted_ms": 693.8,
+    "saving_ms": 115.8,
+    "tok_s": 1.44,
+    "projected_token_ms": 693.8,
+    "tok_s_from_measured_step": 1.44
+   },
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "mean",
+    "constraints": "Android held, iPhone budget raised to 2048",
+    "c_ms_per_layer": {
+     "laptop": 61.48,
+     "android": 7.804,
+     "iphone": 3.565
+    },
+    "predicted_now_ms": 809.6,
+    "plan": {
+     "laptop": 1,
+     "android": 15,
+     "iphone": 20
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1191.2,
+     "iphone": 1927.6
+    },
+    "min_headroom_mib": 120.4,
+    "shares": [
+     0.013514,
+     0.405405,
+     0.581081
+    ],
+    "predicted_ms": 453.6,
+    "saving_ms": 356.0,
+    "tok_s": 2.2,
+    "projected_token_ms": 453.6,
+    "tok_s_from_measured_step": 2.2
+   },
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "median",
+    "constraints": "kit budgets (768/2048/1536)",
+    "c_ms_per_layer": {
+     "laptop": 58.144,
+     "android": 7.804,
+     "iphone": 3.565
+    },
+    "predicted_now_ms": 786.2,
+    "plan": {
+     "laptop": 1,
+     "android": 21,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1662.9,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 80.1,
+    "shares": [
+     0.013514,
+     0.567568,
+     0.418919
+    ],
+    "predicted_ms": 475.7,
+    "saving_ms": 310.5,
+    "tok_s": 2.1,
+    "projected_token_ms": 499.1,
+    "tok_s_from_measured_step": 2.0
+   },
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "median",
+    "constraints": "kit budgets, Android held at this run's allocation",
+    "c_ms_per_layer": {
+     "laptop": 58.144,
+     "android": 7.804,
+     "iphone": 3.565
+    },
+    "predicted_now_ms": 786.2,
+    "plan": {
+     "laptop": 5,
+     "android": 17,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 405.0,
+     "android": 1348.4,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 64.9,
+    "shares": [
+     0.121622,
+     0.459459,
+     0.418919
+    ],
+    "predicted_ms": 677.1,
+    "saving_ms": 109.2,
+    "tok_s": 1.48,
+    "projected_token_ms": 700.4,
+    "tok_s_from_measured_step": 1.43
+   },
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "median",
+    "constraints": "Android held, iPhone budget raised to 2048",
+    "c_ms_per_layer": {
+     "laptop": 58.144,
+     "android": 7.804,
+     "iphone": 3.565
+    },
+    "predicted_now_ms": 786.2,
+    "plan": {
+     "laptop": 1,
+     "android": 15,
+     "iphone": 20
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1191.2,
+     "iphone": 1927.6
+    },
+    "min_headroom_mib": 120.4,
+    "shares": [
+     0.013514,
+     0.405405,
+     0.581081
+    ],
+    "predicted_ms": 450.3,
+    "saving_ms": 336.0,
+    "tok_s": 2.22,
+    "projected_token_ms": 473.6,
+    "tok_s_from_measured_step": 2.11
+   },
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "mean",
+    "constraints": "kit budgets (768/2048/1536)",
+    "c_ms_per_layer": {
+     "laptop": 61.48,
+     "android": 7.804,
+     "iphone": 3.294
+    },
+    "predicted_now_ms": 809.6,
+    "plan": {
+     "laptop": 1,
+     "android": 21,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1662.9,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 80.1,
+    "shares": [
+     0.013514,
+     0.567568,
+     0.418919
+    ],
+    "predicted_ms": 478.5,
+    "saving_ms": 331.1,
+    "tok_s": 2.09,
+    "projected_token_ms": 478.5,
+    "tok_s_from_measured_step": 2.09
+   },
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "mean",
+    "constraints": "kit budgets, Android held at this run's allocation",
+    "c_ms_per_layer": {
+     "laptop": 61.48,
+     "android": 7.804,
+     "iphone": 3.294
+    },
+    "predicted_now_ms": 809.6,
+    "plan": {
+     "laptop": 5,
+     "android": 17,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 405.0,
+     "android": 1348.4,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 64.9,
+    "shares": [
+     0.121622,
+     0.459459,
+     0.418919
+    ],
+    "predicted_ms": 693.2,
+    "saving_ms": 116.4,
+    "tok_s": 1.44,
+    "projected_token_ms": 693.2,
+    "tok_s_from_measured_step": 1.44
+   },
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "mean",
+    "constraints": "Android held, iPhone budget raised to 2048",
+    "c_ms_per_layer": {
+     "laptop": 61.48,
+     "android": 7.804,
+     "iphone": 3.294
+    },
+    "predicted_now_ms": 809.6,
+    "plan": {
+     "laptop": 1,
+     "android": 15,
+     "iphone": 20
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1191.2,
+     "iphone": 1927.6
+    },
+    "min_headroom_mib": 120.4,
+    "shares": [
+     0.013514,
+     0.405405,
+     0.581081
+    ],
+    "predicted_ms": 451.4,
+    "saving_ms": 358.1,
+    "tok_s": 2.22,
+    "projected_token_ms": 451.5,
+    "tok_s_from_measured_step": 2.22
+   },
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "median",
+    "constraints": "kit budgets (768/2048/1536)",
+    "c_ms_per_layer": {
+     "laptop": 58.144,
+     "android": 7.804,
+     "iphone": 3.294
+    },
+    "predicted_now_ms": 786.2,
+    "plan": {
+     "laptop": 1,
+     "android": 21,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1662.9,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 80.1,
+    "shares": [
+     0.013514,
+     0.567568,
+     0.418919
+    ],
+    "predicted_ms": 475.2,
+    "saving_ms": 311.1,
+    "tok_s": 2.1,
+    "projected_token_ms": 498.5,
+    "tok_s_from_measured_step": 2.01
+   },
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "median",
+    "constraints": "kit budgets, Android held at this run's allocation",
+    "c_ms_per_layer": {
+     "laptop": 58.144,
+     "android": 7.804,
+     "iphone": 3.294
+    },
+    "predicted_now_ms": 786.2,
+    "plan": {
+     "laptop": 5,
+     "android": 17,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 405.0,
+     "android": 1348.4,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 64.9,
+    "shares": [
+     0.121622,
+     0.459459,
+     0.418919
+    ],
+    "predicted_ms": 676.5,
+    "saving_ms": 109.7,
+    "tok_s": 1.48,
+    "projected_token_ms": 699.9,
+    "tok_s_from_measured_step": 1.43
+   },
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "median",
+    "constraints": "Android held, iPhone budget raised to 2048",
+    "c_ms_per_layer": {
+     "laptop": 58.144,
+     "android": 7.804,
+     "iphone": 3.294
+    },
+    "predicted_now_ms": 786.2,
+    "plan": {
+     "laptop": 1,
+     "android": 15,
+     "iphone": 20
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1191.2,
+     "iphone": 1927.6
+    },
+    "min_headroom_mib": 120.4,
+    "shares": [
+     0.013514,
+     0.405405,
+     0.581081
+    ],
+    "predicted_ms": 448.1,
+    "saving_ms": 338.1,
+    "tok_s": 2.23,
+    "projected_token_ms": 471.5,
+    "tok_s_from_measured_step": 2.12
+   }
+  ]
  },
- "plans": [
-  {
-   "head_cost_layers": 2.82,
-   "laptop_cost_from": "mean",
-   "constraints": "kit budgets (768/2048/1536)",
-   "c_ms_per_layer": {
-    "laptop": 61.48,
-    "android": 7.804,
-    "iphone": 3.565
+ "warm": {
+  "source": "warm/report.json (run 20261218-154340-a94d), laptop-worker.log, both phones' logs",
+  "measured": {
+   "decode_compute_ms_per_graph": {
+    "laptop": 344.24,
+    "android": 132.16,
+    "iphone": 52.0
    },
-   "predicted_now_ms": 809.6,
-   "plan": {
-    "laptop": 1,
-    "android": 21,
-    "iphone": 14
-   },
-   "alloc_mib": {
-    "laptop": 90.5,
-    "android": 1662.9,
-    "iphone": 1455.9
-   },
-   "min_headroom_mib": 80.1,
-   "shares": [
-    0.013514,
-    0.567568,
-    0.418919
-   ],
-   "predicted_ms": 479.1,
-   "saving_ms": 330.5,
-   "tok_s": 2.09,
-   "tok_s_from_measured_step": 2.09
-  },
-  {
-   "head_cost_layers": 2.82,
-   "laptop_cost_from": "mean",
-   "constraints": "kit budgets, Android held at this run's allocation",
-   "c_ms_per_layer": {
-    "laptop": 61.48,
-    "android": 7.804,
-    "iphone": 3.565
-   },
-   "predicted_now_ms": 809.6,
-   "plan": {
-    "laptop": 5,
+   "layers_held": {
+    "laptop": 7,
     "android": 17,
-    "iphone": 14
+    "iphone": 12
+   },
+   "other_ms": 152.41,
+   "median_token_ms": 680.808,
+   "tok_s_median": 1.469,
+   "decode_ms_over_15": 730.5,
+   "mean_token_ms": 701.0,
+   "laptop_per_graph_ms": {
+    "prefill": 5118.5,
+    "decode_median": 338.2,
+    "decode_min": 306.3,
+    "decode_max": 399.1
+   },
+   "prefill_graph_ms": {
+    "laptop": 5118.4,
+    "android": 886.0,
+    "iphone": 200.5
+   },
+   "prefill_ms": 8639.9809,
+   "prefill_over_decode_graph": {
+    "laptop": 14.9,
+    "android": 6.7,
+    "iphone": 3.9
+   },
+   "decode_rtt_median_ms": {
+    "laptop": 0.263,
+    "android": 19.742,
+    "iphone": 14.268
    },
    "alloc_mib": {
-    "laptop": 405.0,
-    "android": 1348.4,
-    "iphone": 1455.9
+    "laptop": 562.2,
+    "android": 1348.3,
+    "iphone": 1298.6
    },
-   "min_headroom_mib": 64.9,
-   "shares": [
-    0.121622,
-    0.459459,
-    0.418919
-   ],
-   "predicted_ms": 693.8,
-   "saving_ms": 115.8,
-   "tok_s": 1.44,
-   "tok_s_from_measured_step": 1.44
+   "laptop_available_at_start_mib": 2138.4,
+   "laptop_min_available_mib": 245.9,
+   "checksum_mib_per_s": 127.9,
+   "split_generation_ms": 141891.0,
+   "bytes_to_worker": {
+    "laptop": 573890422,
+    "android": 20205632,
+    "iphone": 14361881
+   },
+   "android": {
+    "total_mib": 3472,
+    "low_threshold_mib": 144,
+    "peak_rss_mib": 1400,
+    "lowest_avail_logged_mib": 479,
+    "rss_at_that_reading_mib": 928
+   },
+   "iphone_headroom_mb_at_peak_alloc": 2081
   },
-  {
-   "head_cost_layers": 2.82,
-   "laptop_cost_from": "mean",
-   "constraints": "Android held, iPhone budget raised to 2048",
-   "c_ms_per_layer": {
-    "laptop": 61.48,
-    "android": 7.804,
-    "iphone": 3.565
+  "plans": [
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "mean",
+    "constraints": "kit budgets (768/2048/1536)",
+    "c_ms_per_layer": {
+     "laptop": 49.177,
+     "android": 7.774,
+     "iphone": 3.509
+    },
+    "predicted_now_ms": 680.8,
+    "plan": {
+     "laptop": 1,
+     "android": 21,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1662.9,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 80.1,
+    "shares": [
+     0.013514,
+     0.567568,
+     0.418919
+    ],
+    "predicted_ms": 423.9,
+    "saving_ms": 257.0,
+    "tok_s": 2.36,
+    "projected_token_ms": 423.9,
+    "tok_s_from_measured_step": 2.36
    },
-   "predicted_now_ms": 809.6,
-   "plan": {
-    "laptop": 1,
-    "android": 15,
-    "iphone": 20
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "mean",
+    "constraints": "kit budgets, Android held at this run's allocation",
+    "c_ms_per_layer": {
+     "laptop": 49.177,
+     "android": 7.774,
+     "iphone": 3.509
+    },
+    "predicted_now_ms": 680.8,
+    "plan": {
+     "laptop": 5,
+     "android": 17,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 405.0,
+     "android": 1348.4,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 64.9,
+    "shares": [
+     0.121622,
+     0.459459,
+     0.418919
+    ],
+    "predicted_ms": 589.5,
+    "saving_ms": 91.3,
+    "tok_s": 1.7,
+    "projected_token_ms": 589.5,
+    "tok_s_from_measured_step": 1.7
    },
-   "alloc_mib": {
-    "laptop": 90.5,
-    "android": 1191.2,
-    "iphone": 1927.6
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "mean",
+    "constraints": "Android held, iPhone budget raised to 2048",
+    "c_ms_per_layer": {
+     "laptop": 49.177,
+     "android": 7.774,
+     "iphone": 3.509
+    },
+    "predicted_now_ms": 680.8,
+    "plan": {
+     "laptop": 1,
+     "android": 15,
+     "iphone": 20
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1191.2,
+     "iphone": 1927.6
+    },
+    "min_headroom_mib": 120.4,
+    "shares": [
+     0.013514,
+     0.405405,
+     0.581081
+    ],
+    "predicted_ms": 398.3,
+    "saving_ms": 282.5,
+    "tok_s": 2.51,
+    "projected_token_ms": 398.3,
+    "tok_s_from_measured_step": 2.51
    },
-   "min_headroom_mib": 120.4,
-   "shares": [
-    0.013514,
-    0.405405,
-    0.581081
-   ],
-   "predicted_ms": 453.6,
-   "saving_ms": 356.0,
-   "tok_s": 2.2,
-   "tok_s_from_measured_step": 2.2
-  },
-  {
-   "head_cost_layers": 2.82,
-   "laptop_cost_from": "median",
-   "constraints": "kit budgets (768/2048/1536)",
-   "c_ms_per_layer": {
-    "laptop": 58.144,
-    "android": 7.804,
-    "iphone": 3.565
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "median",
+    "constraints": "kit budgets (768/2048/1536)",
+    "c_ms_per_layer": {
+     "laptop": 48.31,
+     "android": 7.774,
+     "iphone": 3.509
+    },
+    "predicted_now_ms": 674.7,
+    "plan": {
+     "laptop": 1,
+     "android": 21,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1662.9,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 80.1,
+    "shares": [
+     0.013514,
+     0.567568,
+     0.418919
+    ],
+    "predicted_ms": 423.0,
+    "saving_ms": 251.7,
+    "tok_s": 2.36,
+    "projected_token_ms": 429.1,
+    "tok_s_from_measured_step": 2.33
    },
-   "predicted_now_ms": 786.2,
-   "plan": {
-    "laptop": 1,
-    "android": 21,
-    "iphone": 14
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "median",
+    "constraints": "kit budgets, Android held at this run's allocation",
+    "c_ms_per_layer": {
+     "laptop": 48.31,
+     "android": 7.774,
+     "iphone": 3.509
+    },
+    "predicted_now_ms": 674.7,
+    "plan": {
+     "laptop": 5,
+     "android": 17,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 405.0,
+     "android": 1348.4,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 64.9,
+    "shares": [
+     0.121622,
+     0.459459,
+     0.418919
+    ],
+    "predicted_ms": 585.1,
+    "saving_ms": 89.6,
+    "tok_s": 1.71,
+    "projected_token_ms": 591.2,
+    "tok_s_from_measured_step": 1.69
    },
-   "alloc_mib": {
-    "laptop": 90.5,
-    "android": 1662.9,
-    "iphone": 1455.9
+   {
+    "head_cost_layers": 2.82,
+    "laptop_cost_from": "median",
+    "constraints": "Android held, iPhone budget raised to 2048",
+    "c_ms_per_layer": {
+     "laptop": 48.31,
+     "android": 7.774,
+     "iphone": 3.509
+    },
+    "predicted_now_ms": 674.7,
+    "plan": {
+     "laptop": 1,
+     "android": 15,
+     "iphone": 20
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1191.2,
+     "iphone": 1927.6
+    },
+    "min_headroom_mib": 120.4,
+    "shares": [
+     0.013514,
+     0.405405,
+     0.581081
+    ],
+    "predicted_ms": 397.4,
+    "saving_ms": 277.3,
+    "tok_s": 2.52,
+    "projected_token_ms": 403.5,
+    "tok_s_from_measured_step": 2.48
    },
-   "min_headroom_mib": 80.1,
-   "shares": [
-    0.013514,
-    0.567568,
-    0.418919
-   ],
-   "predicted_ms": 475.7,
-   "saving_ms": 310.5,
-   "tok_s": 2.1,
-   "tok_s_from_measured_step": 2.0
-  },
-  {
-   "head_cost_layers": 2.82,
-   "laptop_cost_from": "median",
-   "constraints": "kit budgets, Android held at this run's allocation",
-   "c_ms_per_layer": {
-    "laptop": 58.144,
-    "android": 7.804,
-    "iphone": 3.565
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "mean",
+    "constraints": "kit budgets (768/2048/1536)",
+    "c_ms_per_layer": {
+     "laptop": 49.177,
+     "android": 7.774,
+     "iphone": 3.242
+    },
+    "predicted_now_ms": 680.8,
+    "plan": {
+     "laptop": 1,
+     "android": 21,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1662.9,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 80.1,
+    "shares": [
+     0.013514,
+     0.567568,
+     0.418919
+    ],
+    "predicted_ms": 423.3,
+    "saving_ms": 257.5,
+    "tok_s": 2.36,
+    "projected_token_ms": 423.3,
+    "tok_s_from_measured_step": 2.36
    },
-   "predicted_now_ms": 786.2,
-   "plan": {
-    "laptop": 5,
-    "android": 17,
-    "iphone": 14
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "mean",
+    "constraints": "kit budgets, Android held at this run's allocation",
+    "c_ms_per_layer": {
+     "laptop": 49.177,
+     "android": 7.774,
+     "iphone": 3.242
+    },
+    "predicted_now_ms": 680.8,
+    "plan": {
+     "laptop": 5,
+     "android": 17,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 405.0,
+     "android": 1348.4,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 64.9,
+    "shares": [
+     0.121622,
+     0.459459,
+     0.418919
+    ],
+    "predicted_ms": 588.9,
+    "saving_ms": 91.9,
+    "tok_s": 1.7,
+    "projected_token_ms": 588.9,
+    "tok_s_from_measured_step": 1.7
    },
-   "alloc_mib": {
-    "laptop": 405.0,
-    "android": 1348.4,
-    "iphone": 1455.9
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "mean",
+    "constraints": "Android held, iPhone budget raised to 2048",
+    "c_ms_per_layer": {
+     "laptop": 49.177,
+     "android": 7.774,
+     "iphone": 3.242
+    },
+    "predicted_now_ms": 680.8,
+    "plan": {
+     "laptop": 1,
+     "android": 15,
+     "iphone": 20
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1191.2,
+     "iphone": 1927.6
+    },
+    "min_headroom_mib": 120.4,
+    "shares": [
+     0.013514,
+     0.405405,
+     0.581081
+    ],
+    "predicted_ms": 396.1,
+    "saving_ms": 284.7,
+    "tok_s": 2.52,
+    "projected_token_ms": 396.1,
+    "tok_s_from_measured_step": 2.52
    },
-   "min_headroom_mib": 64.9,
-   "shares": [
-    0.121622,
-    0.459459,
-    0.418919
-   ],
-   "predicted_ms": 677.1,
-   "saving_ms": 109.2,
-   "tok_s": 1.48,
-   "tok_s_from_measured_step": 1.43
-  },
-  {
-   "head_cost_layers": 2.82,
-   "laptop_cost_from": "median",
-   "constraints": "Android held, iPhone budget raised to 2048",
-   "c_ms_per_layer": {
-    "laptop": 58.144,
-    "android": 7.804,
-    "iphone": 3.565
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "median",
+    "constraints": "kit budgets (768/2048/1536)",
+    "c_ms_per_layer": {
+     "laptop": 48.31,
+     "android": 7.774,
+     "iphone": 3.242
+    },
+    "predicted_now_ms": 674.7,
+    "plan": {
+     "laptop": 1,
+     "android": 21,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1662.9,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 80.1,
+    "shares": [
+     0.013514,
+     0.567568,
+     0.418919
+    ],
+    "predicted_ms": 422.5,
+    "saving_ms": 252.3,
+    "tok_s": 2.37,
+    "projected_token_ms": 428.5,
+    "tok_s_from_measured_step": 2.33
    },
-   "predicted_now_ms": 786.2,
-   "plan": {
-    "laptop": 1,
-    "android": 15,
-    "iphone": 20
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "median",
+    "constraints": "kit budgets, Android held at this run's allocation",
+    "c_ms_per_layer": {
+     "laptop": 48.31,
+     "android": 7.774,
+     "iphone": 3.242
+    },
+    "predicted_now_ms": 674.7,
+    "plan": {
+     "laptop": 5,
+     "android": 17,
+     "iphone": 14
+    },
+    "alloc_mib": {
+     "laptop": 405.0,
+     "android": 1348.4,
+     "iphone": 1455.9
+    },
+    "min_headroom_mib": 64.9,
+    "shares": [
+     0.121622,
+     0.459459,
+     0.418919
+    ],
+    "predicted_ms": 584.6,
+    "saving_ms": 90.1,
+    "tok_s": 1.71,
+    "projected_token_ms": 590.7,
+    "tok_s_from_measured_step": 1.69
    },
-   "alloc_mib": {
-    "laptop": 90.5,
-    "android": 1191.2,
-    "iphone": 1927.6
-   },
-   "min_headroom_mib": 120.4,
-   "shares": [
-    0.013514,
-    0.405405,
-    0.581081
-   ],
-   "predicted_ms": 450.3,
-   "saving_ms": 336.0,
-   "tok_s": 2.22,
-   "tok_s_from_measured_step": 2.11
-  },
-  {
-   "head_cost_layers": 4.04,
-   "laptop_cost_from": "mean",
-   "constraints": "kit budgets (768/2048/1536)",
-   "c_ms_per_layer": {
-    "laptop": 61.48,
-    "android": 7.804,
-    "iphone": 3.294
-   },
-   "predicted_now_ms": 809.6,
-   "plan": {
-    "laptop": 1,
-    "android": 21,
-    "iphone": 14
-   },
-   "alloc_mib": {
-    "laptop": 90.5,
-    "android": 1662.9,
-    "iphone": 1455.9
-   },
-   "min_headroom_mib": 80.1,
-   "shares": [
-    0.013514,
-    0.567568,
-    0.418919
-   ],
-   "predicted_ms": 478.5,
-   "saving_ms": 331.1,
-   "tok_s": 2.09,
-   "tok_s_from_measured_step": 2.09
-  },
-  {
-   "head_cost_layers": 4.04,
-   "laptop_cost_from": "mean",
-   "constraints": "kit budgets, Android held at this run's allocation",
-   "c_ms_per_layer": {
-    "laptop": 61.48,
-    "android": 7.804,
-    "iphone": 3.294
-   },
-   "predicted_now_ms": 809.6,
-   "plan": {
-    "laptop": 5,
-    "android": 17,
-    "iphone": 14
-   },
-   "alloc_mib": {
-    "laptop": 405.0,
-    "android": 1348.4,
-    "iphone": 1455.9
-   },
-   "min_headroom_mib": 64.9,
-   "shares": [
-    0.121622,
-    0.459459,
-    0.418919
-   ],
-   "predicted_ms": 693.2,
-   "saving_ms": 116.4,
-   "tok_s": 1.44,
-   "tok_s_from_measured_step": 1.44
-  },
-  {
-   "head_cost_layers": 4.04,
-   "laptop_cost_from": "mean",
-   "constraints": "Android held, iPhone budget raised to 2048",
-   "c_ms_per_layer": {
-    "laptop": 61.48,
-    "android": 7.804,
-    "iphone": 3.294
-   },
-   "predicted_now_ms": 809.6,
-   "plan": {
-    "laptop": 1,
-    "android": 15,
-    "iphone": 20
-   },
-   "alloc_mib": {
-    "laptop": 90.5,
-    "android": 1191.2,
-    "iphone": 1927.6
-   },
-   "min_headroom_mib": 120.4,
-   "shares": [
-    0.013514,
-    0.405405,
-    0.581081
-   ],
-   "predicted_ms": 451.4,
-   "saving_ms": 358.1,
-   "tok_s": 2.22,
-   "tok_s_from_measured_step": 2.22
-  },
-  {
-   "head_cost_layers": 4.04,
-   "laptop_cost_from": "median",
-   "constraints": "kit budgets (768/2048/1536)",
-   "c_ms_per_layer": {
-    "laptop": 58.144,
-    "android": 7.804,
-    "iphone": 3.294
-   },
-   "predicted_now_ms": 786.2,
-   "plan": {
-    "laptop": 1,
-    "android": 21,
-    "iphone": 14
-   },
-   "alloc_mib": {
-    "laptop": 90.5,
-    "android": 1662.9,
-    "iphone": 1455.9
-   },
-   "min_headroom_mib": 80.1,
-   "shares": [
-    0.013514,
-    0.567568,
-    0.418919
-   ],
-   "predicted_ms": 475.2,
-   "saving_ms": 311.1,
-   "tok_s": 2.1,
-   "tok_s_from_measured_step": 2.01
-  },
-  {
-   "head_cost_layers": 4.04,
-   "laptop_cost_from": "median",
-   "constraints": "kit budgets, Android held at this run's allocation",
-   "c_ms_per_layer": {
-    "laptop": 58.144,
-    "android": 7.804,
-    "iphone": 3.294
-   },
-   "predicted_now_ms": 786.2,
-   "plan": {
-    "laptop": 5,
-    "android": 17,
-    "iphone": 14
-   },
-   "alloc_mib": {
-    "laptop": 405.0,
-    "android": 1348.4,
-    "iphone": 1455.9
-   },
-   "min_headroom_mib": 64.9,
-   "shares": [
-    0.121622,
-    0.459459,
-    0.418919
-   ],
-   "predicted_ms": 676.5,
-   "saving_ms": 109.7,
-   "tok_s": 1.48,
-   "tok_s_from_measured_step": 1.43
-  },
-  {
-   "head_cost_layers": 4.04,
-   "laptop_cost_from": "median",
-   "constraints": "Android held, iPhone budget raised to 2048",
-   "c_ms_per_layer": {
-    "laptop": 58.144,
-    "android": 7.804,
-    "iphone": 3.294
-   },
-   "predicted_now_ms": 786.2,
-   "plan": {
-    "laptop": 1,
-    "android": 15,
-    "iphone": 20
-   },
-   "alloc_mib": {
-    "laptop": 90.5,
-    "android": 1191.2,
-    "iphone": 1927.6
-   },
-   "min_headroom_mib": 120.4,
-   "shares": [
-    0.013514,
-    0.405405,
-    0.581081
-   ],
-   "predicted_ms": 448.1,
-   "saving_ms": 338.1,
-   "tok_s": 2.23,
-   "tok_s_from_measured_step": 2.12
-  }
- ]
+   {
+    "head_cost_layers": 4.04,
+    "laptop_cost_from": "median",
+    "constraints": "Android held, iPhone budget raised to 2048",
+    "c_ms_per_layer": {
+     "laptop": 48.31,
+     "android": 7.774,
+     "iphone": 3.242
+    },
+    "predicted_now_ms": 674.7,
+    "plan": {
+     "laptop": 1,
+     "android": 15,
+     "iphone": 20
+    },
+    "alloc_mib": {
+     "laptop": 90.5,
+     "android": 1191.2,
+     "iphone": 1927.6
+    },
+    "min_headroom_mib": 120.4,
+    "shares": [
+     0.013514,
+     0.405405,
+     0.581081
+    ],
+    "predicted_ms": 395.3,
+    "saving_ms": 279.5,
+    "tok_s": 2.53,
+    "projected_token_ms": 401.3,
+    "tok_s_from_measured_step": 2.49
+   }
+  ]
+ }
 }

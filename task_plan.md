@@ -49,10 +49,10 @@ address space or a model larger than the three devices together.
    equal tokens, and is derived to give about 1.6-2.6 tok/s on the devices. Next: (e) one physical run on a kit with
    `node_timing` to measure each device's per-layer cost (no code); (f) only then the shares override in
    `split_cluster.py:790` plus a planned-vs-actual layer-count check, from `docs/evidence/f59-sade-loopback/tools/sade_plan.py`.
-   **(e) done, F60 (one cold physical 3B run):** per layer, laptop 61.5 ms, Android 7.8, iPhone 3.6; the laptop's 7
-   layers are 53% of a token. Re-planned: 5 / 17 / 14 (about 1.44 tok/s, within today's memory) and 1 / 15 / 20
-   (about 2.1-2.2, needs the iPhone's budget raised to 2,048 MiB). Next: (f) as above, then run 5 / 17 / 14 first to
-   test the cost model on hardware before 1 / 15 / 20. (f) is a production change and waits for the operator.
+   **(e) done, F60 (a cold and a warm physical 3B run):** per layer, laptop 61.5 / 49.2 ms, Android 7.8, iPhone 3.5-3.6;
+   the laptop's 7 layers are over half of every token. Re-planned: 5 / 17 / 14 (about 1.44-1.70 tok/s, within today's
+   memory) and 1 / 15 / 20 (about 2.1-2.5, needs the iPhone's budget raised to 2,048 MiB). Next: (f) as above, then run
+   5 / 17 / 14 first to test the cost model on hardware before 1 / 15 / 20. (f) is a production change and waits for the operator.
 
 See [the three-device setup and proof guide](docs/THREE-DEVICE-MODEL-SPLIT.md).
 `Sources/ShareComputeCore` remains unchanged and dependency-free. Historical MLX and
