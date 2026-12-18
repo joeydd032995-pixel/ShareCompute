@@ -1125,3 +1125,17 @@ The operator approved the production change for 1 / 15 / 20 only ("Just 1/15/20"
   - Median token time is the same both ways on one CPU (419.9 vs 420.3 ms), so speed is untested.
 - **Recorded:** finding F61, a `CLAUDE.md` row, the operator guide's "Speed plan" section, and `task_plan.md` (f).
 - **Not done:** any physical run; 5 / 17 / 14 in the kit; the F55 account-name masking (still waiting for the operator).
+## 2026-12-17 — Two-device mode: Android phone hosts, iPhone 16e computes
+
+Operator asked whether the split can run on the two phones alone. The laptop had three jobs (coordinator, probe, own worker). Of the two phones, only Android can take them: iOS gives an app no subprocesses, no Python and no long-lived server.
+
+- `split_cluster.py`: `TOPOLOGIES` (`three`, `two`); `init --devices two`, `loopback --devices two`; a coordinator reads the layout from `cluster.json` (a config with no `devices` key is three-device). Budgets count against the layout (defaults 2048/1536 for two). The two-device physical gate accepts the Android host's own worker on loopback and requires an iOS, non-simulator, non-loopback iPhone. New `code` subcommand prints a node's `sc1.` pairing code (and a QR if `qrcode` is installed), optionally rewriting the host address.
+- Tests: `test_split_cluster.py` 101 OK (9 new; a mutation removing the iPhone-loopback check is caught), `test_split_launcher.py` 14 OK. Real runs on a fresh desktop build: two-worker loopback PASS on the 0.5B model (android 15 layers, iphone 10) and on Coder 1.5B against `reference-coder.json` (17/12); three-worker loopback still PASS; coordinator mode with `ANDROID_ROOT` set and a Linux stand-in iPhone computed and was refused by the gate ("requires an Android host and a native iOS worker"), both on one build commit.
+- **Not done:** anything in Termux or on the phones; the launcher has no two-device option; "laptop" wording in diagnostics is unchanged. Guide: `docs/TWO-PHONE-SPLIT.md`.
+
+### Same day — the launcher hosts two-phone mode
+
+- `split_launcher.py`: `--devices`, defaulting to `two` under Android (`ANDROID_ROOT`) and `three` elsewhere. A two-phone kit pairs into `pairing-two`, refuses a pairing for the other layout, shows only the iPhone's QR, passes the two-device budgets, and words the page and messages for "this phone". From a source checkout it uses `build/android/bin` (or `build/desktop/bin`), and opens the dashboard with `termux-open-url` when present.
+- Found while driving it in Chromium: an unescaped apostrophe in the two-phone page text broke the page's whole script. Fixed; a new test runs `node --check` on the page script (it fails on the broken version, and is skipped where node is absent).
+- Tests: `test_split_launcher.py` 23 OK (9 new; a mutation removing the layout check is caught). Real runs: launcher self-test in two-phone mode PASS (android 15, iphone 10 layers); the dashboard driven in Chromium at 412 px wide with `ANDROID_ROOT` set: Start, the iPhone pairing code read off the page, a Linux stand-in worker joined, and the run ended "Test failed: Two-device physical proof requires an Android host and a native iOS worker", as it should. The first self-test attempt failed the mixed-build gate because the binaries predated the commit; rebuilt.
+- **Not done:** anything on a phone or in Termux.

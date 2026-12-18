@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native three-worker model split over pinned TLS reverse tunnels (Python 3.11+)."""
+"""Native model split over pinned TLS reverse tunnels, on three devices or two phones (Python 3.11+)."""
 import argparse
 import asyncio
 import bisect
@@ -31,7 +31,16 @@ REV = (ROOT / 'native/split/llama-revision.txt').read_text().strip()
 # Which build is running. Three physical runs could not say, which is why F42's cause cannot be
 # settled; every component now reports its own and the report records all of them (F44).
 KIT_BUILD = build_stamp.read(ROOT)
-NODES = ('laptop', 'android', 'iphone')
+# Which devices a cluster has, in the order their layers are assigned: the first is the host, which
+# runs this coordinator, the probe and its own worker; the last holds the output layer.
+#   three: the laptop hosts and both phones are workers (F37 onwards).
+#   two:   the Android phone hosts (this script and both native binaries under Termux) and the
+#          iPhone is the only remote worker. The iOS app cannot host: iOS gives an app no
+#          subprocesses, no Python and no long-lived background server.
+TOPOLOGIES = {'three': ('laptop', 'android', 'iphone'), 'two': ('android', 'iphone')}
+DEFAULT_BUDGETS = {'three': (768, 2048, 1536), 'two': (2048, 1536)}
+NODES = TOPOLOGIES['three']
+ALL_NODES = frozenset(n for nodes in TOPOLOGIES.values() for n in nodes)
 PROMPT = 'The capital of France is'
 CORE_STATS = ('allocated_bytes', 'peak_bytes', 'graph_calls')
 # Weight-cache counters. Optional on the wire so a phone app built before the cache still joins.
@@ -76,11 +85,23 @@ def private_json(path, obj):
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, 'w') as f: json.dump(obj, f, indent=2)
 
-def init_cluster(directory, host, port=9443, budgets=(768, 2048, 1536)):
+def topology(config):
+    """The cluster's devices, in layer order, from its pairing config. A config written before two-device
+    mode has no `devices` key and is a three-device cluster."""
+    devices = config.get('devices', 'three')
+    if devices not in TOPOLOGIES or tuple(config['nodes']) != TOPOLOGIES[devices]:
+        raise ValueError(f'Pairing config does not describe a known device layout ({devices}: {", ".join(config["nodes"])})')
+    return devices, TOPOLOGIES[devices]
+
+def init_cluster(directory, host, port=9443, budgets=None, devices='three'):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.x509.oid import NameOID
+    if devices not in TOPOLOGIES: raise ValueError(f'Unknown device layout: {devices}')
+    budgets = tuple(budgets) if budgets is not None else DEFAULT_BUDGETS[devices]
+    if len(budgets) != len(TOPOLOGIES[devices]):
+        raise ValueError(f'{devices}-device layout needs {len(TOPOLOGIES[devices])} budgets ({", ".join(TOPOLOGIES[devices])})')
     if not 0 <= port <= 65535 or any(not 64 <= b <= 4096 for b in budgets):
         raise ValueError('Port must be 0..65535 and each RPC buffer budget 64..4096 MiB')
     directory.mkdir(parents=True, exist_ok=False)
@@ -96,8 +117,8 @@ def init_cluster(directory, host, port=9443, budgets=(768, 2048, 1536)):
         fd = os.open(directory / filename, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         with os.fdopen(fd, 'wb') as f: f.write(data)
     pin = cert.fingerprint(hashes.SHA256()).hex()
-    config = {'host': host, 'port': port, 'pin': pin, 'runtime': REV, 'nodes': {}}
-    for node, budget in zip(NODES, budgets):
+    config = {'host': host, 'port': port, 'pin': pin, 'runtime': REV, 'devices': devices, 'nodes': {}}
+    for node, budget in zip(TOPOLOGIES[devices], budgets):
         pair = {'host': host, 'port': port, 'pin': pin, 'runtime': REV, 'node': node,
                 'token': secrets.token_hex(32), 'budget_mib': budget}
         config['nodes'][node] = pair
@@ -469,7 +490,7 @@ def bundle_logs(out, console=None, device_logs=None):
         devices = out / 'devices'
         if devices.is_dir():
             for folder in sorted(devices.iterdir()):
-                if folder.is_dir() and folder.name in NODES:
+                if folder.is_dir() and folder.name in ALL_NODES:
                     for path in sorted(folder.iterdir()):
                         if path.is_file() and LOG_NAME.fullmatch(path.name): add(path, f'devices/{folder.name}/{path.name}')
         z.writestr('contents.json', json.dumps(manifest, indent=2) + '\n')
@@ -680,11 +701,12 @@ def build_summary(records, probe=None):
             'workers': {n: records[n].get('hello', {}).get('build') for n in records},
             'app_builds': apps, 'note': BUILD_NOTE, **summary}
 
-def validate_proof(baseline, result, log, records, before, physical, build=None, plan=None):
+def validate_proof(baseline, result, log, records, before, physical, build=None, nodes=NODES):
+    """PASS criteria. `nodes` is the cluster's layout in layer order, which is also RPC device order."""
     if not baseline.get('token_ids') or result.get('token_ids') != baseline['token_ids']:
         raise ValueError('Split greedy tokens differ from the ' + ('pinned reference' if baseline.get('profile') else 'local baseline'))
     workers = {}; assigned = set()
-    for index, node in enumerate(NODES):
+    for index, node in enumerate(nodes):
         layers = sorted(set(map(int, re.findall(r'layer\s+(\d+)\s+assigned to device RPC'+str(index)+r'\b', log))))
         rec = records[node]; stats = rec['stats']; calls = stats['graph_calls'] - before[node]
         if not layers or assigned.intersection(layers): raise ValueError(f'{node} has missing or overlapping model layers')
@@ -704,7 +726,16 @@ def validate_proof(baseline, result, log, records, before, physical, build=None,
     if build and build.get('mismatch'):
         named = '; '.join(f'{commit[:7]}: {", ".join(who)}' for commit, who in sorted(build['commits'].items()))
         raise ValueError(f'Components were built from different commits, so this run is not comparable evidence ({named})')
-    if physical:
+    if physical and tuple(nodes) == TOPOLOGIES['two']:
+        # The Android phone hosts, so its worker reaches the relay over loopback by design. What must
+        # hold is that it is really Android, that the iPhone is the native iOS app on another address,
+        # and that neither is a simulator.
+        if workers['android']['platform'] != 'android' or workers['iphone']['platform'] != 'ios':
+            raise ValueError('Two-device physical proof requires an Android host and a native iOS worker')
+        for node in nodes:
+            if workers[node]['simulator']: raise ValueError(f'{node} is a simulator worker')
+        if ipaddress.ip_address(workers['iphone']['peer']).is_loopback: raise ValueError('iphone is a loopback worker')
+    elif physical:
         if workers['android']['platform'] != 'android' or workers['iphone']['platform'] != 'ios':
             raise ValueError('Physical proof requires Android and native iOS workers')
         for node in ('android', 'iphone'):
@@ -723,7 +754,10 @@ async def run_coordinator(a):
     # listener without TLS for about 5% of load time on loopback (F51).
     plain_nodes = set(getattr(a, 'plain_local', None) or [])
     directory = out / 'pairing' if local else a.config.resolve().parent
-    config = init_cluster(directory, '127.0.0.1', 0, a.budgets) if local else json.loads(a.config.read_text())
+    config = (init_cluster(directory, '127.0.0.1', 0, a.budgets, getattr(a, 'devices', 'three')) if local
+              else json.loads(a.config.read_text()))
+    devices, nodes = topology(config)
+    if a.mode == 'simulator' and devices != 'three': raise ValueError('The iOS simulator run is three-device only')
     relay = Relay(config, directory); workers = {}; tasks = []; fault = None
     # The transfer sampler outlives the probe by the settle phase, so the last heartbeat is in it.
     watch = run_log.TransferWatch(); sampler = None; generation_end = None; watch_done = False
@@ -743,7 +777,8 @@ async def run_coordinator(a):
                  tokens=a.tokens, physical=physical, host_memory=memory['at_start'])
     report = {'status': 'FAIL', 'physical_devices': physical, 'runtime': REV,
               'build': {'coordinator': KIT_BUILD, 'note': BUILD_NOTE},
-              'scope': 'physical-LAN' if physical else ('native-ios-simulator' if a.mode == 'simulator' else 'three-process-loopback'),
+              'devices': devices, 'nodes': list(nodes),
+              'scope': 'physical-LAN' if physical else ('native-ios-simulator' if a.mode == 'simulator' else f'{devices}-process-loopback'),
               'identity_note': 'Platform and simulator flags are worker reports, not hardware attestation.',
               'capacity_note': SMALL_MODEL_NOTE}
     probe_build = build_stamp.UNKNOWN  # set below; defined here so the failure path can report it
@@ -770,7 +805,7 @@ async def run_coordinator(a):
                 await asyncio.sleep(2)
         tasks.append(asyncio.create_task(watch_memory()))
         if local:
-            for node in NODES:
+            for node in nodes:
                 config['nodes'][node]['port'] = relay.port
                 (directory / f'{node}.json').write_text(json.dumps(config['nodes'][node]))
         (out / 'pairing-ready').write_text(str(directory))
@@ -783,7 +818,9 @@ async def run_coordinator(a):
         # until the report is written, so it is read once the deadline no longer applies.
         probe_build = binary_build(a.probe_binary)
         timeline.mark('probe_build', build=build_stamp.short_commit(probe_build))
-        for node in (NODES if a.mode == 'loopback' else ('laptop', 'android') if a.mode == 'simulator' else ('laptop',)):
+        # Workers this process starts: all of them on loopback, the laptop and a stand-in Android on the
+        # simulator run, and otherwise only the host's own (the laptop, or the Android phone in two-device mode).
+        for node in (nodes if a.mode == 'loopback' else ('laptop', 'android') if a.mode == 'simulator' else nodes[:1]):
             pair = dict(config['nodes'][node]); pair['host'] = '127.0.0.1'; pair['port'] = relay.port
             if node in plain_nodes: pair['local_port'] = relay.local_port
             cache_dir = getattr(a, 'cache_dir', None)
@@ -795,9 +832,9 @@ async def run_coordinator(a):
             task.add_done_callback(ended)
         deadline = time.monotonic() + a.join_timeout
         with timeline.span('await_workers') as waiting:
-            while len(relay.nodes) < 3:
+            while len(relay.nodes) < len(nodes):
                 if relay.failure.is_set(): raise RuntimeError(relay.reason)
-                if time.monotonic() > deadline: raise TimeoutError('Waiting for all three workers timed out')
+                if time.monotonic() > deadline: raise TimeoutError(f'Waiting for all {len(nodes)} workers timed out ({", ".join(n for n in nodes if n not in relay.nodes)} missing)')
                 await asyncio.sleep(.1)
             waiting.note(joined=sorted(relay.nodes))
         # Recorded as soon as every worker has spoken, so a run that fails later still says which builds ran.
@@ -840,8 +877,8 @@ async def run_coordinator(a):
             with timeline.span('baseline_generation'):
                 baseline, _ = await probe(a.probe_binary, cfg, out, 'baseline', a.timeout, relay)
             report['baseline_source'] = 'local-run'
-        before = {n: relay.nodes[n]['stats']['graph_calls'] for n in NODES}
-        cache_before = {n: dict(relay.nodes[n]['stats']) for n in NODES}
+        before = {n: relay.nodes[n]['stats']['graph_calls'] for n in nodes}
+        cache_before = {n: dict(relay.nodes[n]['stats']) for n in nodes}
         timing = run_log.NodeTiming(); timing_seen = {}
         if a.kill_worker:
             if a.kill_worker not in workers: raise ValueError('Fault target is not a locally managed worker')
@@ -851,16 +888,15 @@ async def run_coordinator(a):
                 report['fault_trigger'] = {'node': a.kill_worker, 'graph_calls_before_kill': target.stats['graph_calls']}
                 target.proc.kill()
             fault = asyncio.create_task(inject())
-        cfg['endpoints'] = [relay.nodes[n]['endpoint'] for n in NODES]
-        cfg['shares'] = report['placement']['shares']
-        if plan: print(f'Layer plan: {describe_layers(plan["planned"])} (shares {", ".join(map(str, plan["shares"]))}).', flush=True)
-        held = dict.fromkeys(NODES, 0)
+        cfg['endpoints'] = [relay.nodes[n]['endpoint'] for n in nodes]
+        cfg['shares'] = [config['nodes'][n]['budget_mib'] for n in nodes]
+        held = dict.fromkeys(nodes, 0)
         watching = True
         timing_on = True
         async def sample():
             nonlocal watching, timing_on
             while True:
-                for n in NODES: held[n] = max(held[n], relay.nodes[n]['stats']['allocated_bytes'])
+                for n in nodes: held[n] = max(held[n], relay.nodes[n]['stats']['allocated_bytes'])
                 if watching:
                     # Instrumentation must not take the capacity measurement above down with it.
                     try: observe_nodes(watch, timeline.clock(), relay.nodes)
@@ -884,16 +920,16 @@ async def run_coordinator(a):
             await asyncio.sleep(.8) # Allow final counters to traverse the heartbeat connection.
         await finish_watch(True) # After the settle, so the last heartbeat's snapshot is in the children.
         if relay.failure.is_set(): raise RuntimeError(relay.reason)
-        report['workers'] = validate_proof(baseline, result, log, relay.nodes, before, physical, report['build'], plan)
-        for n in NODES:
+        report['workers'] = validate_proof(baseline, result, log, relay.nodes, before, physical, report['build'], nodes)
+        for n in nodes:
             report['workers'][n]['cache'] = cache_delta(cache_before[n], relay.nodes[n]['stats'])
             report['workers'][n]['run_allocated_bytes'] = held[n]
         report['generation'] = result; report['matches_baseline'] = True; report['model_sha256'] = model_sha256
         try:
             observe_timing(timing, timing_seen, time.time(), relay.nodes) # the snapshot the settle brought in
             report['node_timing'] = timing.summary(
-                {n: (cache_before[n]['graph_calls'], cache_before[n].get('compute_ns', 0)) for n in NODES},
-                run_log.probe_markers(log), result.get('token_ms'), {n: relay.nodes[n]['reports_compute'] for n in NODES})
+                {n: (cache_before[n]['graph_calls'], cache_before[n].get('compute_ns', 0)) for n in nodes},
+                run_log.probe_markers(log), result.get('token_ms'), {n: relay.nodes[n]['reports_compute'] for n in nodes})
         except Exception as e: events.event('node_timing_error', error=f'{type(e).__name__}: {e}')
         report['capacity'] = capacity_summary(report['workers'], model_bytes)
         if report['capacity']['exceeds_largest_worker_budget']: report['capacity_note'] = CAPACITY_NOTE
@@ -909,7 +945,7 @@ async def run_coordinator(a):
         # worker, which is what exercises the exchange end to end without a phone.
         log_sessions = {}
         if hasattr(relay, 'server'):
-            asked = [n for n in NODES if n not in workers] if physical else list(NODES)
+            asked = [n for n in nodes if n not in workers] if physical else list(nodes)
             try: log_sessions, report['device_logs'] = await collect_device_logs(relay, asked, out, events)
             except Exception as e: events.event('device_logs_error', error=f'{type(e).__name__}: {e}')
         # Measurement is attached even to a failed run: its timings are the diagnostic.
@@ -942,11 +978,43 @@ async def run_coordinator(a):
         if hasattr(relay, 'server'): await relay.stop()
     print(json.dumps(report, indent=2)); return 0 if report['status'] == 'PASS' else 1
 
+def pairing_code(pair):
+    """The `sc1.` code the phone apps accept by QR or paste; the launcher shows the same one."""
+    import base64
+    return 'sc1.' + base64.urlsafe_b64encode(json.dumps(pair, separators=(',', ':')).encode()).decode().rstrip('=')
+
+def print_pairing_code(directory, node, host=None):
+    """For a host with no dashboard (two-device mode under Termux): show a worker its pairing."""
+    path = Path(directory) / f'{node}.json'
+    if not path.exists(): raise SystemExit(f'No pairing for {node} in {directory}')
+    pair = json.loads(path.read_text())
+    if host:
+        address = ipaddress.ip_address(host)
+        if address.version != 4 or address.is_loopback or address.is_unspecified:
+            raise SystemExit('--host must be this device\'s Wi-Fi IPv4 address')
+        # Every device's file, as the launcher does: the address is the host's, not one worker's.
+        cluster = Path(directory) / 'cluster.json'
+        config = json.loads(cluster.read_text()); config['host'] = host
+        for name, each in config['nodes'].items():
+            each['host'] = host; (Path(directory) / f'{name}.json').write_text(json.dumps(each))
+        cluster.write_text(json.dumps(config)); pair = config['nodes'][node]
+    code = pairing_code(pair)
+    try:
+        import qrcode
+        qr = qrcode.QRCode(border=2); qr.add_data(code); qr.print_ascii(invert=True)
+    except ImportError: print('(Install the qrcode package to show this as a QR code.)')
+    print(f'Pairing code for {node} at {pair["host"]}:{pair["port"]}:\n{code}')
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__); sub = parser.add_subparsers(dest='mode', required=True)
     p = sub.add_parser('init'); p.add_argument('--dir', type=Path, default=Path('.sc-pairing'))
     p.add_argument('--host', required=True); p.add_argument('--port', type=int, default=9443)
-    p.add_argument('--budgets', nargs=3, type=int, default=[768,2048,1536])
+    p.add_argument('--budgets', nargs='+', type=int, default=None, help='RPC budget per device in MiB, in layer order')
+    p.add_argument('--devices', choices=sorted(TOPOLOGIES), default='three',
+                   help='three: laptop + Android + iPhone. two: the Android phone hosts and the iPhone is the worker.')
+    p = sub.add_parser('code', help='Print a device\'s pairing code (and a QR code, if the qrcode package is installed).')
+    p.add_argument('--dir', type=Path, default=Path('.sc-pairing')); p.add_argument('--node', required=True, choices=sorted(ALL_NODES))
+    p.add_argument('--host', default=None, help='Rewrite the address the code points at (this host\'s Wi-Fi IPv4).')
     p = sub.add_parser('worker'); p.add_argument('--pair', type=Path, required=True); p.add_argument('--binary', type=Path, required=True)
     for mode in ('loopback', 'coordinator', 'simulator'):
         p = sub.add_parser(mode); p.add_argument('--config', type=Path, default=Path('.sc-pairing/cluster.json'))
@@ -956,22 +1024,29 @@ def main():
         p.add_argument('--reference', type=Path, default=None,
                        help='Compare against pinned tokens instead of running the model unsplit first (for a model too big for one machine).')
         p.add_argument('--join-timeout', type=float, default=180); p.add_argument('--timeout', type=float, default=300)
-        p.add_argument('--budgets', nargs=3, type=int, default=[768,2048,1536])
-        p.add_argument('--layers', nargs=3, type=int, default=None, metavar=('LAPTOP', 'ANDROID', 'IPHONE'),
-                       help='Place exactly this many repeating layers on each node, instead of dividing them by memory '
-                            'budget. The output layer goes to the iPhone. Each node must still fit its budget.')
-        p.add_argument('--kill-worker', choices=NODES if mode == 'loopback' else ['android'] if mode == 'simulator' else [], default=None)
-        p.add_argument('--plain-local', nargs='*', choices=NODES, default=[], metavar='NODE',
+        p.add_argument('--budgets', nargs='+', type=int, default=None, help='RPC budget per device in MiB, in layer order')
+        if mode == 'loopback':
+            p.add_argument('--devices', choices=sorted(TOPOLOGIES), default='three',
+                           help='Device layout to rehearse; a coordinator run takes it from its pairing config.')
+        p.add_argument('--kill-worker', choices=sorted(ALL_NODES) if mode == 'loopback' else ['android'] if mode == 'simulator' else [], default=None)
+        p.add_argument('--plain-local', nargs='*', choices=sorted(ALL_NODES), default=[], metavar='NODE',
                        help='Workers this process starts that reach the relay without TLS, over a loopback-only listener.')
         p.add_argument('--cache-dir', type=Path, default=None,
                        help='Give each worker this process starts a weight cache under DIR/<node>. Phones manage their own.')
     a = parser.parse_args()
-    if getattr(a, 'layers', None):
-        try: layer_plan(a.layers)
-        except ValueError as e: parser.error(str(e))
-    if a.mode == 'init': init_cluster(a.dir, a.host, a.port, a.budgets); print(f'Pairing files created in {a.dir}'); return 0
+    if a.mode == 'init':
+        config = init_cluster(a.dir, a.host, a.port, a.budgets, a.devices)
+        print(f'Pairing files created in {a.dir} for {", ".join(config["nodes"])}'); return 0
+    if a.mode == 'code': print_pairing_code(a.dir, a.node, a.host); return 0
     if a.mode == 'worker':
         asyncio.run(Worker(json.loads(a.pair.read_text()), a.binary, Path('split-runs/worker.log')).run()); return 0
+    # A coordinator run reads its layout and budgets from the pairing config; these apply to runs that pair themselves.
+    devices = getattr(a, 'devices', 'three')
+    if a.mode != 'coordinator' and a.budgets is not None and len(a.budgets) != len(TOPOLOGIES[devices]):
+        parser.error(f'--budgets needs {len(TOPOLOGIES[devices])} values for {devices} devices ({", ".join(TOPOLOGIES[devices])})')
+    if a.budgets is None: a.budgets = list(DEFAULT_BUDGETS[devices])
+    stray = {a.kill_worker, *a.plain_local} - {None, *TOPOLOGIES[devices]}
+    if a.mode == 'loopback' and stray: parser.error(f'not in the {devices}-device layout: {", ".join(sorted(stray))}')
     return asyncio.run(run_coordinator(a))
 
 if __name__ == '__main__':

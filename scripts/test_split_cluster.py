@@ -13,6 +13,7 @@ import unittest.mock
 import zipfile
 import os
 import subprocess
+import sys
 import build_stamp
 import run_log
 import split_cluster
@@ -37,53 +38,79 @@ class ProofTests(unittest.TestCase):
             with self.assertRaises(ValueError): validate_proof(self.result, result, self.log, self.records, self.before, False)
         with self.assertRaises(ValueError): validate_proof(self.result, self.result, self.log, self.records, self.before, True)
 
-class LayerPlanTests(unittest.TestCase):
-    """The opt-in `--layers` placement (F60). Default placement by budget is unchanged and covered above."""
-    def test_the_mirror_reproduces_the_placement_the_physical_devices_used(self):
-        # F60 cold and warm, 3B Q8_0 (36 layers) on budgets 768 / 2048 / 1536: report.json workers[*].layers.
-        placed = dict(zip(NODES, placed_layers([768, 2048, 1536], 36)))
-        self.assertEqual(describe_layers(placed), 'laptop 0-6, android 7-23, iphone 24-36')
-    def test_the_f60_plan_places_one_fifteen_twenty_and_the_output_on_the_iphone(self):
-        plan = layer_plan([1, 15, 20])
-        self.assertEqual(plan['shares'], [0.013514, 0.405405, 0.581081])
-        self.assertEqual(plan['planned'], {'laptop': [0], 'android': list(range(1, 16)), 'iphone': list(range(16, 37))})
-        self.assertEqual((plan['n_layer'], plan['output_layer_on']), (36, 'iphone'))
-    def test_every_plan_on_these_models_is_realised_exactly(self):
-        # Half a layer of margin at each boundary: no split of 36 (3B) or 28 (Coder 1.5B) layers is moved by rounding.
-        for n_layer in (36, 28):
-            for a in range(1, n_layer - 1):
-                for b in range(1, n_layer - a):
-                    counts = [a, b, n_layer - a - b]
-                    got = [len(x) for x in placed_layers(layer_plan(counts)['shares'], n_layer)]
-                    self.assertEqual(got, [a, b, n_layer - a - b + 1], counts)
-    def test_unusable_plans_are_refused(self):
-        for counts in ([0, 16, 20], [1, 35], [1, 15, 20, 1], [1.0, 15, 20], [True, 15, 20], [-1, 17, 20]):
-            with self.subTest(counts=counts), self.assertRaises(ValueError): layer_plan(counts)
-    def proof(self, placed):
-        log = '\n'.join(f'layer {i:3d} assigned to device RPC{k}' for k, layers in enumerate(placed) for i in layers)
-        records = {n: {'stats': {'peak_bytes': 10, 'graph_calls': 3}, 'bytes': [20, 30],
-                       'hello': {'platform': 'linux', 'simulator': False, 'budget_mib': 64}, 'peer': '127.0.0.1'} for n in NODES}
-        return {'token_ids': [1, 2]}, {'token_ids': [1, 2]}, log, records, dict.fromkeys(NODES, 0), False
-    def test_the_gate_passes_the_planned_placement(self):
-        plan = layer_plan([1, 15, 20])
-        workers = validate_proof(*self.proof(plan['planned'][n] for n in NODES), plan=plan)
-        self.assertEqual([len(workers[n]['layers']) for n in NODES], [1, 15, 21])
-    def test_the_gate_refuses_any_other_placement_and_names_both(self):
-        # As if the model had a different layer count, or the probe had ignored the shares.
-        plan = layer_plan([1, 15, 20])
-        with self.assertRaisesRegex(ValueError, r'placed its layers laptop 0-6, android 7-23, iphone 24-36, not the planned '
-                                                r'laptop 0, android 1-15, iphone 16-36'):
-            validate_proof(*self.proof(placed_layers([768, 2048, 1536], 36)), plan=plan)
-    def test_without_a_plan_the_gate_is_unchanged(self):
-        validate_proof(*self.proof(placed_layers([768, 2048, 1536], 36)))
-    def test_the_command_line_refuses_a_bad_plan_before_doing_anything(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / 'run'
-            argv = ['split_cluster.py', 'loopback', '--worker-binary', 'w', '--probe-binary', 'p', '--model', 'm',
-                    '--out', str(out), '--layers', '0', '16', '20']
-            with mock.patch('sys.argv', argv), contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
-                split_cluster.main()
-            self.assertIn('at least 1 layer', err.getvalue()); self.assertFalse(out.exists())
+class TwoDeviceTests(unittest.TestCase):
+    """Two-device mode: the Android phone hosts (coordinator, probe and its own worker) and the iPhone computes."""
+    TWO = split_cluster.TOPOLOGIES['two']
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.result = {'token_ids': [1, 2, 3]}
+        self.log = '\n'.join(f'layer {i} assigned to device RPC{i}' for i in range(2))
+        self.before = dict.fromkeys(self.TWO, 0)
+        self.records = {
+            'android': {'stats': {'peak_bytes': 10, 'graph_calls': 3}, 'bytes': [20, 30], 'peer': '127.0.0.1',
+                        'hello': {'platform': 'android', 'simulator': False, 'budget_mib': 2048}},
+            'iphone': {'stats': {'peak_bytes': 10, 'graph_calls': 3}, 'bytes': [20, 30], 'peer': '192.168.1.20',
+                       'hello': {'platform': 'ios', 'simulator': False, 'budget_mib': 1536}}}
+    def check(self, physical=True):
+        return validate_proof(self.result, self.result, self.log, self.records, self.before, physical, None, self.TWO)
+    def test_pairing_lists_only_the_two_phones_in_layer_order(self):
+        config = init_cluster(Path(self.tmp.name) / 'p', '192.168.1.10', devices='two')
+        self.assertEqual(list(config['nodes']), ['android', 'iphone'])
+        self.assertEqual([config['nodes'][n]['budget_mib'] for n in self.TWO], [2048, 1536])
+        self.assertEqual(split_cluster.topology(config), ('two', self.TWO))
+        self.assertFalse((Path(self.tmp.name) / 'p' / 'laptop.json').exists())
+    def test_a_budget_per_device_is_required(self):
+        with self.assertRaises(ValueError): init_cluster(Path(self.tmp.name) / 'p', 'h', budgets=(768, 2048, 1536), devices='two')
+        with self.assertRaises(ValueError): init_cluster(Path(self.tmp.name) / 'q', 'h', budgets=(2048, 1536))
+    def test_a_config_from_before_two_device_mode_is_three_devices(self):
+        config = {'nodes': dict.fromkeys(NODES, {})}
+        self.assertEqual(split_cluster.topology(config), ('three', NODES))
+        with self.assertRaises(ValueError): split_cluster.topology({'devices': 'two', 'nodes': dict.fromkeys(NODES, {})})
+    def test_the_android_host_on_loopback_and_an_iphone_on_the_lan_pass(self):
+        workers = self.check()
+        self.assertEqual(workers['android']['layers'], [0]); self.assertEqual(workers['iphone']['layers'], [1])
+    def test_both_phones_must_compute(self):
+        self.log = 'layer 0 assigned to device RPC0'
+        with self.assertRaises(ValueError): self.check()
+        self.log = 'layer 0 assigned to device RPC0\nlayer 1 assigned to device RPC1'
+        self.records['iphone']['stats']['graph_calls'] = 0
+        with self.assertRaises(ValueError): self.check()
+    def test_a_fake_two_device_proof_is_rejected(self):
+        for node, key, value in (('iphone', 'peer', '127.0.0.1'), ('android', 'platform', 'linux'),
+                                 ('iphone', 'platform', 'macos'), ('iphone', 'simulator', True), ('android', 'simulator', True)):
+            with self.subTest(node=node, key=key):
+                saved = json.loads(json.dumps(self.records))
+                (self.records[node] if key == 'peer' else self.records[node]['hello'])[key] = value
+                with self.assertRaises(ValueError): self.check()
+                self.records = saved
+    def test_the_three_device_gate_still_demands_the_laptop(self):
+        with self.assertRaises(KeyError): validate_proof(self.result, self.result, self.log, self.records, self.before, True)
+    def test_the_pairing_code_decodes_to_the_pairing_and_a_new_host_reaches_every_file(self):
+        import base64, contextlib, io
+        directory = Path(self.tmp.name) / 'p'; init_cluster(directory, '10.0.0.1', devices='two')
+        with contextlib.redirect_stdout(io.StringIO()) as shown: split_cluster.print_pairing_code(directory, 'iphone', '192.168.1.10')
+        code = shown.getvalue().strip().splitlines()[-1]
+        self.assertTrue(code.startswith('sc1.'))
+        pair = json.loads(base64.urlsafe_b64decode(code[4:] + '=' * (-len(code[4:]) % 4)))
+        self.assertEqual(pair, json.loads((directory / 'iphone.json').read_text()))
+        self.assertEqual(pair['host'], '192.168.1.10')
+        config = json.loads((directory / 'cluster.json').read_text())
+        self.assertEqual({config['host'], *(n['host'] for n in config['nodes'].values()),
+                          json.loads((directory / 'android.json').read_text())['host']}, {'192.168.1.10'})
+        with self.assertRaises(SystemExit): split_cluster.print_pairing_code(directory, 'iphone', '127.0.0.1')
+        with self.assertRaises(SystemExit): split_cluster.print_pairing_code(directory, 'laptop')
+    def test_the_command_line_counts_budgets_against_the_layout(self):
+        script = Path(split_cluster.__file__)
+        def run(*args):
+            return subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True)
+        bad = run('loopback', '--devices', 'two', '--budgets', '1', '2', '3', '--worker-binary', 'x', '--probe-binary', 'x',
+                  '--model', 'x', '--out', str(Path(self.tmp.name) / 'o'))
+        self.assertEqual(bad.returncode, 2); self.assertIn('needs 2 values', bad.stderr)
+        stray = run('loopback', '--devices', 'two', '--kill-worker', 'laptop', '--worker-binary', 'x', '--probe-binary', 'x',
+                    '--model', 'x', '--out', str(Path(self.tmp.name) / 'o'))
+        self.assertEqual(stray.returncode, 2); self.assertIn('not in the two-device layout', stray.stderr)
+        made = run('init', '--devices', 'two', '--host', '192.168.1.10', '--dir', str(Path(self.tmp.name) / 'cli'))
+        self.assertEqual(made.returncode, 0, made.stderr); self.assertIn('android, iphone', made.stdout)
 
 class ReferenceTests(unittest.TestCase):
     """A model too big to run unsplit on the laptop is judged against tokens pinned from a larger machine."""
