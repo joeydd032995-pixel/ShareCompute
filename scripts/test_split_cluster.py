@@ -13,6 +13,7 @@ import unittest.mock
 import zipfile
 import os
 import subprocess
+import sys
 import build_stamp
 import run_log
 import split_cluster
@@ -35,6 +36,80 @@ class ProofTests(unittest.TestCase):
         for result in ({'token_ids': [1, 2, 4]}, {'token_ids': []}):
             with self.assertRaises(ValueError): validate_proof(self.result, result, self.log, self.records, self.before, False)
         with self.assertRaises(ValueError): validate_proof(self.result, self.result, self.log, self.records, self.before, True)
+
+class TwoDeviceTests(unittest.TestCase):
+    """Two-device mode: the Android phone hosts (coordinator, probe and its own worker) and the iPhone computes."""
+    TWO = split_cluster.TOPOLOGIES['two']
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.result = {'token_ids': [1, 2, 3]}
+        self.log = '\n'.join(f'layer {i} assigned to device RPC{i}' for i in range(2))
+        self.before = dict.fromkeys(self.TWO, 0)
+        self.records = {
+            'android': {'stats': {'peak_bytes': 10, 'graph_calls': 3}, 'bytes': [20, 30], 'peer': '127.0.0.1',
+                        'hello': {'platform': 'android', 'simulator': False, 'budget_mib': 2048}},
+            'iphone': {'stats': {'peak_bytes': 10, 'graph_calls': 3}, 'bytes': [20, 30], 'peer': '192.168.1.20',
+                       'hello': {'platform': 'ios', 'simulator': False, 'budget_mib': 1536}}}
+    def check(self, physical=True):
+        return validate_proof(self.result, self.result, self.log, self.records, self.before, physical, None, self.TWO)
+    def test_pairing_lists_only_the_two_phones_in_layer_order(self):
+        config = init_cluster(Path(self.tmp.name) / 'p', '192.168.1.10', devices='two')
+        self.assertEqual(list(config['nodes']), ['android', 'iphone'])
+        self.assertEqual([config['nodes'][n]['budget_mib'] for n in self.TWO], [2048, 1536])
+        self.assertEqual(split_cluster.topology(config), ('two', self.TWO))
+        self.assertFalse((Path(self.tmp.name) / 'p' / 'laptop.json').exists())
+    def test_a_budget_per_device_is_required(self):
+        with self.assertRaises(ValueError): init_cluster(Path(self.tmp.name) / 'p', 'h', budgets=(768, 2048, 1536), devices='two')
+        with self.assertRaises(ValueError): init_cluster(Path(self.tmp.name) / 'q', 'h', budgets=(2048, 1536))
+    def test_a_config_from_before_two_device_mode_is_three_devices(self):
+        config = {'nodes': dict.fromkeys(NODES, {})}
+        self.assertEqual(split_cluster.topology(config), ('three', NODES))
+        with self.assertRaises(ValueError): split_cluster.topology({'devices': 'two', 'nodes': dict.fromkeys(NODES, {})})
+    def test_the_android_host_on_loopback_and_an_iphone_on_the_lan_pass(self):
+        workers = self.check()
+        self.assertEqual(workers['android']['layers'], [0]); self.assertEqual(workers['iphone']['layers'], [1])
+    def test_both_phones_must_compute(self):
+        self.log = 'layer 0 assigned to device RPC0'
+        with self.assertRaises(ValueError): self.check()
+        self.log = 'layer 0 assigned to device RPC0\nlayer 1 assigned to device RPC1'
+        self.records['iphone']['stats']['graph_calls'] = 0
+        with self.assertRaises(ValueError): self.check()
+    def test_a_fake_two_device_proof_is_rejected(self):
+        for node, key, value in (('iphone', 'peer', '127.0.0.1'), ('android', 'platform', 'linux'),
+                                 ('iphone', 'platform', 'macos'), ('iphone', 'simulator', True), ('android', 'simulator', True)):
+            with self.subTest(node=node, key=key):
+                saved = json.loads(json.dumps(self.records))
+                (self.records[node] if key == 'peer' else self.records[node]['hello'])[key] = value
+                with self.assertRaises(ValueError): self.check()
+                self.records = saved
+    def test_the_three_device_gate_still_demands_the_laptop(self):
+        with self.assertRaises(KeyError): validate_proof(self.result, self.result, self.log, self.records, self.before, True)
+    def test_the_pairing_code_decodes_to_the_pairing_and_a_new_host_reaches_every_file(self):
+        import base64, contextlib, io
+        directory = Path(self.tmp.name) / 'p'; init_cluster(directory, '10.0.0.1', devices='two')
+        with contextlib.redirect_stdout(io.StringIO()) as shown: split_cluster.print_pairing_code(directory, 'iphone', '192.168.1.10')
+        code = shown.getvalue().strip().splitlines()[-1]
+        self.assertTrue(code.startswith('sc1.'))
+        pair = json.loads(base64.urlsafe_b64decode(code[4:] + '=' * (-len(code[4:]) % 4)))
+        self.assertEqual(pair, json.loads((directory / 'iphone.json').read_text()))
+        self.assertEqual(pair['host'], '192.168.1.10')
+        config = json.loads((directory / 'cluster.json').read_text())
+        self.assertEqual({config['host'], *(n['host'] for n in config['nodes'].values()),
+                          json.loads((directory / 'android.json').read_text())['host']}, {'192.168.1.10'})
+        with self.assertRaises(SystemExit): split_cluster.print_pairing_code(directory, 'iphone', '127.0.0.1')
+        with self.assertRaises(SystemExit): split_cluster.print_pairing_code(directory, 'laptop')
+    def test_the_command_line_counts_budgets_against_the_layout(self):
+        script = Path(split_cluster.__file__)
+        def run(*args):
+            return subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True)
+        bad = run('loopback', '--devices', 'two', '--budgets', '1', '2', '3', '--worker-binary', 'x', '--probe-binary', 'x',
+                  '--model', 'x', '--out', str(Path(self.tmp.name) / 'o'))
+        self.assertEqual(bad.returncode, 2); self.assertIn('needs 2 values', bad.stderr)
+        stray = run('loopback', '--devices', 'two', '--kill-worker', 'laptop', '--worker-binary', 'x', '--probe-binary', 'x',
+                    '--model', 'x', '--out', str(Path(self.tmp.name) / 'o'))
+        self.assertEqual(stray.returncode, 2); self.assertIn('not in the two-device layout', stray.stderr)
+        made = run('init', '--devices', 'two', '--host', '192.168.1.10', '--dir', str(Path(self.tmp.name) / 'cli'))
+        self.assertEqual(made.returncode, 0, made.stderr); self.assertIn('android, iphone', made.stdout)
 
 class ReferenceTests(unittest.TestCase):
     """A model too big to run unsplit on the laptop is judged against tokens pinned from a larger machine."""
