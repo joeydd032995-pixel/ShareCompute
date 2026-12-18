@@ -2,6 +2,7 @@
 """Native three-worker model split over pinned TLS reverse tunnels (Python 3.11+)."""
 import argparse
 import asyncio
+import bisect
 import contextlib
 import datetime
 import hashlib
@@ -15,6 +16,7 @@ import re
 import secrets
 import socket
 import ssl
+import struct
 import sys
 import threading
 import time
@@ -222,8 +224,14 @@ class Relay:
             if kind == 'control':
                 if plain: raise ValueError('Control connections require TLS')
                 if node in self.nodes: raise ValueError('Duplicate worker')
-                if hello.get('runtime') != REV or hello.get('budget_mib') != pair['budget_mib']:
-                    raise ValueError('Runtime or memory budget mismatch')
+                if hello.get('runtime') != REV: raise ValueError('Runtime mismatch')
+                if hello.get('budget_mib') != pair['budget_mib']:
+                    # Authenticated by the token above, so the number may be named; anything else is not echoed.
+                    offered = hello.get('budget_mib')
+                    offered = f'{offered} MiB' if isinstance(offered, int) and not isinstance(offered, bool) else 'another budget'
+                    raise ValueError(f'Memory budget mismatch: the {node} app offers {offered} and this pairing is for '
+                                     f'{pair["budget_mib"]} MiB. Close the {node} app completely, reopen it, and scan '
+                                     f'its QR code again.')
                 control = True
                 record = {'writer': writer, 'hello': hello, 'peer': writer.get_extra_info('peername')[0],
                           'stats': dict.fromkeys(CORE_STATS + CACHE_STATS + TIMING_STATS, 0), 'stats_at': None,
@@ -586,6 +594,53 @@ def load_reference(path, model_sha256, prompt, tokens):
         raise ValueError('Pinned reference has no usable token_ids')
     return ref
 
+def _f32(x): return struct.unpack('f', struct.pack('f', x))[0]
+
+def placed_layers(shares, n_layer):
+    """The layer indices each endpoint receives from `shares`, as the pinned llama.cpp places them.
+
+    Mirrors llama-model.cpp:1602-1624 at the pin: float32 running sums normalised into split points, then
+    std::upper_bound of il/(n_layer+1) for each repeating layer il and for the output layer, index n_layer.
+    The probe offloads every layer (n_gpu_layers 999), so there is no CPU remainder. The output layer is the
+    `layer N assigned to device` line the proof gate reads with the others, so it appears in these lists too.
+    """
+    points, total = [], _f32(0.0)
+    for share in shares:
+        total = _f32(total + _f32(share)); points.append(total)
+    points = [_f32(point / total) for point in points]
+    placed = [[] for _ in shares]
+    for il in range(n_layer + 1):
+        placed[bisect.bisect_right(points, _f32(_f32(il) / (n_layer + 1)))].append(il)
+    return placed
+
+def layer_plan(counts):
+    """Shares that put exactly `counts` repeating layers on laptop, android and iphone, in that order.
+
+    The output layer goes to the last endpoint, the iphone, as llama.cpp always places it. Each split point sits half
+    a layer inside its boundary, so float32 rounding cannot move a layer across it. The plan is checked against
+    `placed_layers` before it is used, and the proof gate checks the run's own log against it afterwards, so a model
+    with a different number of layers fails instead of passing under some other placement.
+    """
+    if len(counts) != len(NODES) or any(not isinstance(c, int) or isinstance(c, bool) or c < 1 for c in counts):
+        raise ValueError('A layer plan needs a whole number of at least 1 layer for each of laptop, android and iphone')
+    n_layer = sum(counts); slots = n_layer + 1; cumulative = 0; points = []
+    for count in counts[:-1]:
+        cumulative += count; points.append((cumulative - 0.5) / slots)
+    points.append(1.0)
+    shares = [round(b - a, 6) for a, b in zip([0.0] + points[:-1], points)]
+    placed = placed_layers(shares, n_layer)
+    if [len(p) for p in placed] != list(counts[:-1]) + [counts[-1] + 1]:
+        raise ValueError(f'The shares {shares} do not realise the layer plan {list(counts)}')
+    return {'source': 'layers', 'layers': dict(zip(NODES, counts)), 'output_layer_on': NODES[-1],
+            'n_layer': n_layer, 'shares': shares, 'planned': dict(zip(NODES, placed)),
+            'note': ('Counts are repeating layers. The output layer, index n_layer, is placed on the last node as '
+                     'llama.cpp always does, so the planned and realised lists there include it.')}
+
+def describe_layers(placed):
+    """'laptop 0-6, android 7-23, iphone 24-36' for an operator, from index lists."""
+    def span(layers): return '-'.join(map(str, sorted({layers[0], layers[-1]}))) if layers else 'none'
+    return ', '.join(f'{node} {span(placed.get(node) or [])}' for node in NODES)
+
 def capacity_summary(workers, model_file_bytes):
     """Whether the workers' combined allocations are more than any one worker's budget allows.
 
@@ -625,7 +680,7 @@ def build_summary(records, probe=None):
             'workers': {n: records[n].get('hello', {}).get('build') for n in records},
             'app_builds': apps, 'note': BUILD_NOTE, **summary}
 
-def validate_proof(baseline, result, log, records, before, physical, build=None):
+def validate_proof(baseline, result, log, records, before, physical, build=None, plan=None):
     if not baseline.get('token_ids') or result.get('token_ids') != baseline['token_ids']:
         raise ValueError('Split greedy tokens differ from the ' + ('pinned reference' if baseline.get('profile') else 'local baseline'))
     workers = {}; assigned = set()
@@ -641,6 +696,11 @@ def validate_proof(baseline, result, log, records, before, physical, build=None)
                          'bytes_to_worker': rec['bytes'][0], 'bytes_from_worker': rec['bytes'][1],
                          'platform': hello.get('platform'), 'simulator': hello.get('simulator'),
                          'peer': rec['peer'], 'budget_mib': hello['budget_mib']}
+    if plan is not None:
+        realised = {node: workers[node]['layers'] for node in NODES}
+        if realised != plan['planned']:
+            raise ValueError(f'The model placed its layers {describe_layers(realised)}, not the planned '
+                             f'{describe_layers(plan["planned"])}. The plan assumes a {plan["n_layer"]}-layer model.')
     if build and build.get('mismatch'):
         named = '; '.join(f'{commit[:7]}: {", ".join(who)}' for commit, who in sorted(build['commits'].items()))
         raise ValueError(f'Components were built from different commits, so this run is not comparable evidence ({named})')
@@ -654,6 +714,9 @@ def validate_proof(baseline, result, log, records, before, physical, build=None)
     return workers
 
 async def run_coordinator(a):
+    # Before anything is created, so an unrealisable plan costs a second and leaves nothing behind.
+    layers = getattr(a, 'layers', None)
+    plan = layer_plan(list(layers)) if layers else None
     out = a.out.resolve(); out.mkdir(parents=True, exist_ok=False)
     local = a.mode != 'coordinator'; physical = not local
     # Workers in this process that skip TLS on their data channels. Off unless asked for: it trades a loopback-only
@@ -684,6 +747,8 @@ async def run_coordinator(a):
               'identity_note': 'Platform and simulator flags are worker reports, not hardware attestation.',
               'capacity_note': SMALL_MODEL_NOTE}
     probe_build = build_stamp.UNKNOWN  # set below; defined here so the failure path can report it
+    # Either way the placement is on every report, a failed one included.
+    report['placement'] = plan or {'source': 'budgets', 'shares': [config['nodes'][n]['budget_mib'] for n in NODES]}
     try:
         with timeline.span('startup'):
             check_binary(a.worker_binary); check_binary(a.probe_binary)
@@ -787,7 +852,8 @@ async def run_coordinator(a):
                 target.proc.kill()
             fault = asyncio.create_task(inject())
         cfg['endpoints'] = [relay.nodes[n]['endpoint'] for n in NODES]
-        cfg['shares'] = [config['nodes'][n]['budget_mib'] for n in NODES]
+        cfg['shares'] = report['placement']['shares']
+        if plan: print(f'Layer plan: {describe_layers(plan["planned"])} (shares {", ".join(map(str, plan["shares"]))}).', flush=True)
         held = dict.fromkeys(NODES, 0)
         watching = True
         timing_on = True
@@ -818,7 +884,7 @@ async def run_coordinator(a):
             await asyncio.sleep(.8) # Allow final counters to traverse the heartbeat connection.
         await finish_watch(True) # After the settle, so the last heartbeat's snapshot is in the children.
         if relay.failure.is_set(): raise RuntimeError(relay.reason)
-        report['workers'] = validate_proof(baseline, result, log, relay.nodes, before, physical, report['build'])
+        report['workers'] = validate_proof(baseline, result, log, relay.nodes, before, physical, report['build'], plan)
         for n in NODES:
             report['workers'][n]['cache'] = cache_delta(cache_before[n], relay.nodes[n]['stats'])
             report['workers'][n]['run_allocated_bytes'] = held[n]
@@ -891,12 +957,18 @@ def main():
                        help='Compare against pinned tokens instead of running the model unsplit first (for a model too big for one machine).')
         p.add_argument('--join-timeout', type=float, default=180); p.add_argument('--timeout', type=float, default=300)
         p.add_argument('--budgets', nargs=3, type=int, default=[768,2048,1536])
+        p.add_argument('--layers', nargs=3, type=int, default=None, metavar=('LAPTOP', 'ANDROID', 'IPHONE'),
+                       help='Place exactly this many repeating layers on each node, instead of dividing them by memory '
+                            'budget. The output layer goes to the iPhone. Each node must still fit its budget.')
         p.add_argument('--kill-worker', choices=NODES if mode == 'loopback' else ['android'] if mode == 'simulator' else [], default=None)
         p.add_argument('--plain-local', nargs='*', choices=NODES, default=[], metavar='NODE',
                        help='Workers this process starts that reach the relay without TLS, over a loopback-only listener.')
         p.add_argument('--cache-dir', type=Path, default=None,
                        help='Give each worker this process starts a weight cache under DIR/<node>. Phones manage their own.')
     a = parser.parse_args()
+    if getattr(a, 'layers', None):
+        try: layer_plan(a.layers)
+        except ValueError as e: parser.error(str(e))
     if a.mode == 'init': init_cluster(a.dir, a.host, a.port, a.budgets); print(f'Pairing files created in {a.dir}'); return 0
     if a.mode == 'worker':
         asyncio.run(Worker(json.loads(a.pair.read_text()), a.binary, Path('split-runs/worker.log')).run()); return 0

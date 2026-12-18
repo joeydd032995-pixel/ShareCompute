@@ -16,6 +16,7 @@ import subprocess
 import build_stamp
 import run_log
 import split_cluster
+from split_cluster import describe_layers, layer_plan, placed_layers
 from split_cluster import CACHE_STATS, bundle_logs, collect_device_logs, NODES, observe_timing, PROMPT, REV, Relay, build_summary, cache_delta, capacity_summary, close, describe_silence, file_sha256, _sha256_file, init_cluster, load_reference, observe_nodes, paired_connection, receive, send, validate_proof
 
 class ProofTests(unittest.TestCase):
@@ -35,6 +36,54 @@ class ProofTests(unittest.TestCase):
         for result in ({'token_ids': [1, 2, 4]}, {'token_ids': []}):
             with self.assertRaises(ValueError): validate_proof(self.result, result, self.log, self.records, self.before, False)
         with self.assertRaises(ValueError): validate_proof(self.result, self.result, self.log, self.records, self.before, True)
+
+class LayerPlanTests(unittest.TestCase):
+    """The opt-in `--layers` placement (F60). Default placement by budget is unchanged and covered above."""
+    def test_the_mirror_reproduces_the_placement_the_physical_devices_used(self):
+        # F60 cold and warm, 3B Q8_0 (36 layers) on budgets 768 / 2048 / 1536: report.json workers[*].layers.
+        placed = dict(zip(NODES, placed_layers([768, 2048, 1536], 36)))
+        self.assertEqual(describe_layers(placed), 'laptop 0-6, android 7-23, iphone 24-36')
+    def test_the_f60_plan_places_one_fifteen_twenty_and_the_output_on_the_iphone(self):
+        plan = layer_plan([1, 15, 20])
+        self.assertEqual(plan['shares'], [0.013514, 0.405405, 0.581081])
+        self.assertEqual(plan['planned'], {'laptop': [0], 'android': list(range(1, 16)), 'iphone': list(range(16, 37))})
+        self.assertEqual((plan['n_layer'], plan['output_layer_on']), (36, 'iphone'))
+    def test_every_plan_on_these_models_is_realised_exactly(self):
+        # Half a layer of margin at each boundary: no split of 36 (3B) or 28 (Coder 1.5B) layers is moved by rounding.
+        for n_layer in (36, 28):
+            for a in range(1, n_layer - 1):
+                for b in range(1, n_layer - a):
+                    counts = [a, b, n_layer - a - b]
+                    got = [len(x) for x in placed_layers(layer_plan(counts)['shares'], n_layer)]
+                    self.assertEqual(got, [a, b, n_layer - a - b + 1], counts)
+    def test_unusable_plans_are_refused(self):
+        for counts in ([0, 16, 20], [1, 35], [1, 15, 20, 1], [1.0, 15, 20], [True, 15, 20], [-1, 17, 20]):
+            with self.subTest(counts=counts), self.assertRaises(ValueError): layer_plan(counts)
+    def proof(self, placed):
+        log = '\n'.join(f'layer {i:3d} assigned to device RPC{k}' for k, layers in enumerate(placed) for i in layers)
+        records = {n: {'stats': {'peak_bytes': 10, 'graph_calls': 3}, 'bytes': [20, 30],
+                       'hello': {'platform': 'linux', 'simulator': False, 'budget_mib': 64}, 'peer': '127.0.0.1'} for n in NODES}
+        return {'token_ids': [1, 2]}, {'token_ids': [1, 2]}, log, records, dict.fromkeys(NODES, 0), False
+    def test_the_gate_passes_the_planned_placement(self):
+        plan = layer_plan([1, 15, 20])
+        workers = validate_proof(*self.proof(plan['planned'][n] for n in NODES), plan=plan)
+        self.assertEqual([len(workers[n]['layers']) for n in NODES], [1, 15, 21])
+    def test_the_gate_refuses_any_other_placement_and_names_both(self):
+        # As if the model had a different layer count, or the probe had ignored the shares.
+        plan = layer_plan([1, 15, 20])
+        with self.assertRaisesRegex(ValueError, r'placed its layers laptop 0-6, android 7-23, iphone 24-36, not the planned '
+                                                r'laptop 0, android 1-15, iphone 16-36'):
+            validate_proof(*self.proof(placed_layers([768, 2048, 1536], 36)), plan=plan)
+    def test_without_a_plan_the_gate_is_unchanged(self):
+        validate_proof(*self.proof(placed_layers([768, 2048, 1536], 36)))
+    def test_the_command_line_refuses_a_bad_plan_before_doing_anything(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'run'
+            argv = ['split_cluster.py', 'loopback', '--worker-binary', 'w', '--probe-binary', 'p', '--model', 'm',
+                    '--out', str(out), '--layers', '0', '16', '20']
+            with mock.patch('sys.argv', argv), contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+                split_cluster.main()
+            self.assertIn('at least 1 layer', err.getvalue()); self.assertFalse(out.exists())
 
 class ReferenceTests(unittest.TestCase):
     """A model too big to run unsplit on the laptop is judged against tokens pinned from a larger machine."""
