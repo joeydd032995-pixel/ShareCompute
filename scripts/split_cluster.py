@@ -634,16 +634,17 @@ def placed_layers(shares, n_layer):
         placed[bisect.bisect_right(points, _f32(_f32(il) / (n_layer + 1)))].append(il)
     return placed
 
-def layer_plan(counts):
-    """Shares that put exactly `counts` repeating layers on laptop, android and iphone, in that order.
+def layer_plan(counts, nodes=NODES):
+    """Shares that put exactly `counts` repeating layers on `nodes`, in layer order.
 
-    The output layer goes to the last endpoint, the iphone, as llama.cpp always places it. Each split point sits half
-    a layer inside its boundary, so float32 rounding cannot move a layer across it. The plan is checked against
+    The output layer goes to the last endpoint, as llama.cpp always places it. Each split point sits half a layer
+    inside its boundary, so float32 rounding cannot move a layer across it. The plan is checked against
     `placed_layers` before it is used, and the proof gate checks the run's own log against it afterwards, so a model
     with a different number of layers fails instead of passing under some other placement.
     """
-    if len(counts) != len(NODES) or any(not isinstance(c, int) or isinstance(c, bool) or c < 1 for c in counts):
-        raise ValueError('A layer plan needs a whole number of at least 1 layer for each of laptop, android and iphone')
+    nodes = tuple(nodes)
+    if len(counts) != len(nodes) or any(not isinstance(c, int) or isinstance(c, bool) or c < 1 for c in counts):
+        raise ValueError(f'A layer plan needs a whole number of at least 1 layer for each of {", ".join(nodes)}')
     n_layer = sum(counts); slots = n_layer + 1; cumulative = 0; points = []
     for count in counts[:-1]:
         cumulative += count; points.append((cumulative - 0.5) / slots)
@@ -652,15 +653,15 @@ def layer_plan(counts):
     placed = placed_layers(shares, n_layer)
     if [len(p) for p in placed] != list(counts[:-1]) + [counts[-1] + 1]:
         raise ValueError(f'The shares {shares} do not realise the layer plan {list(counts)}')
-    return {'source': 'layers', 'layers': dict(zip(NODES, counts)), 'output_layer_on': NODES[-1],
-            'n_layer': n_layer, 'shares': shares, 'planned': dict(zip(NODES, placed)),
+    return {'source': 'layers', 'layers': dict(zip(nodes, counts)), 'output_layer_on': nodes[-1],
+            'n_layer': n_layer, 'shares': shares, 'planned': dict(zip(nodes, placed)),
             'note': ('Counts are repeating layers. The output layer, index n_layer, is placed on the last node as '
                      'llama.cpp always does, so the planned and realised lists there include it.')}
 
 def describe_layers(placed):
-    """'laptop 0-6, android 7-23, iphone 24-36' for an operator, from index lists."""
+    """'laptop 0-6, android 7-23, iphone 24-36' for an operator, from index lists keyed by node in layer order."""
     def span(layers): return '-'.join(map(str, sorted({layers[0], layers[-1]}))) if layers else 'none'
-    return ', '.join(f'{node} {span(placed.get(node) or [])}' for node in NODES)
+    return ', '.join(f'{node} {span(layers or [])}' for node, layers in placed.items())
 
 def capacity_summary(workers, model_file_bytes):
     """Whether the workers' combined allocations are more than any one worker's budget allows.
@@ -701,8 +702,9 @@ def build_summary(records, probe=None):
             'workers': {n: records[n].get('hello', {}).get('build') for n in records},
             'app_builds': apps, 'note': BUILD_NOTE, **summary}
 
-def validate_proof(baseline, result, log, records, before, physical, build=None, nodes=NODES):
-    """PASS criteria. `nodes` is the cluster's layout in layer order, which is also RPC device order."""
+def validate_proof(baseline, result, log, records, before, physical, build=None, nodes=NODES, plan=None):
+    """PASS criteria. `nodes` is the cluster's layout in layer order, which is also RPC device order. With a
+    layer `plan`, the run's own placement must be the planned one."""
     if not baseline.get('token_ids') or result.get('token_ids') != baseline['token_ids']:
         raise ValueError('Split greedy tokens differ from the ' + ('pinned reference' if baseline.get('profile') else 'local baseline'))
     workers = {}; assigned = set()
@@ -719,7 +721,7 @@ def validate_proof(baseline, result, log, records, before, physical, build=None,
                          'platform': hello.get('platform'), 'simulator': hello.get('simulator'),
                          'peer': rec['peer'], 'budget_mib': hello['budget_mib']}
     if plan is not None:
-        realised = {node: workers[node]['layers'] for node in NODES}
+        realised = {node: workers[node]['layers'] for node in nodes}
         if realised != plan['planned']:
             raise ValueError(f'The model placed its layers {describe_layers(realised)}, not the planned '
                              f'{describe_layers(plan["planned"])}. The plan assumes a {plan["n_layer"]}-layer model.')
@@ -745,17 +747,20 @@ def validate_proof(baseline, result, log, records, before, physical, build=None,
     return workers
 
 async def run_coordinator(a):
-    # Before anything is created, so an unrealisable plan costs a second and leaves nothing behind.
-    layers = getattr(a, 'layers', None)
-    plan = layer_plan(list(layers)) if layers else None
-    out = a.out.resolve(); out.mkdir(parents=True, exist_ok=False)
     local = a.mode != 'coordinator'; physical = not local
+    # Before anything is created, so an unrealisable plan costs a second and leaves nothing behind. A coordinator
+    # run takes its layout from the pairing config; a run that pairs itself, from --devices.
+    loaded = None if local else json.loads(a.config.read_text())
+    layers = getattr(a, 'layers', None)
+    plan = (layer_plan(list(layers), TOPOLOGIES[getattr(a, 'devices', 'three')] if local else topology(loaded)[1])
+            if layers else None)
+    out = a.out.resolve(); out.mkdir(parents=True, exist_ok=False)
     # Workers in this process that skip TLS on their data channels. Off unless asked for: it trades a loopback-only
     # listener without TLS for about 5% of load time on loopback (F51).
     plain_nodes = set(getattr(a, 'plain_local', None) or [])
     directory = out / 'pairing' if local else a.config.resolve().parent
     config = (init_cluster(directory, '127.0.0.1', 0, a.budgets, getattr(a, 'devices', 'three')) if local
-              else json.loads(a.config.read_text()))
+              else loaded)
     devices, nodes = topology(config)
     if a.mode == 'simulator' and devices != 'three': raise ValueError('The iOS simulator run is three-device only')
     relay = Relay(config, directory); workers = {}; tasks = []; fault = None
@@ -783,7 +788,7 @@ async def run_coordinator(a):
               'capacity_note': SMALL_MODEL_NOTE}
     probe_build = build_stamp.UNKNOWN  # set below; defined here so the failure path can report it
     # Either way the placement is on every report, a failed one included.
-    report['placement'] = plan or {'source': 'budgets', 'shares': [config['nodes'][n]['budget_mib'] for n in NODES]}
+    report['placement'] = plan or {'source': 'budgets', 'shares': [config['nodes'][n]['budget_mib'] for n in nodes]}
     try:
         with timeline.span('startup'):
             check_binary(a.worker_binary); check_binary(a.probe_binary)
@@ -889,7 +894,8 @@ async def run_coordinator(a):
                 target.proc.kill()
             fault = asyncio.create_task(inject())
         cfg['endpoints'] = [relay.nodes[n]['endpoint'] for n in nodes]
-        cfg['shares'] = [config['nodes'][n]['budget_mib'] for n in nodes]
+        cfg['shares'] = report['placement']['shares']
+        if plan: print(f'Layer plan: {describe_layers(plan["planned"])} (shares {", ".join(map(str, plan["shares"]))}).', flush=True)
         held = dict.fromkeys(nodes, 0)
         watching = True
         timing_on = True
@@ -920,7 +926,7 @@ async def run_coordinator(a):
             await asyncio.sleep(.8) # Allow final counters to traverse the heartbeat connection.
         await finish_watch(True) # After the settle, so the last heartbeat's snapshot is in the children.
         if relay.failure.is_set(): raise RuntimeError(relay.reason)
-        report['workers'] = validate_proof(baseline, result, log, relay.nodes, before, physical, report['build'], nodes)
+        report['workers'] = validate_proof(baseline, result, log, relay.nodes, before, physical, report['build'], nodes, plan)
         for n in nodes:
             report['workers'][n]['cache'] = cache_delta(cache_before[n], relay.nodes[n]['stats'])
             report['workers'][n]['run_allocated_bytes'] = held[n]
@@ -1025,6 +1031,10 @@ def main():
                        help='Compare against pinned tokens instead of running the model unsplit first (for a model too big for one machine).')
         p.add_argument('--join-timeout', type=float, default=180); p.add_argument('--timeout', type=float, default=300)
         p.add_argument('--budgets', nargs='+', type=int, default=None, help='RPC budget per device in MiB, in layer order')
+        p.add_argument('--layers', nargs='+', type=int, default=None, metavar='N',
+                       help='Place exactly this many repeating layers on each device, in layer order, instead of dividing '
+                            'them by memory budget. The output layer goes to the last device (the iPhone). Each device '
+                            'must still fit its budget.')
         if mode == 'loopback':
             p.add_argument('--devices', choices=sorted(TOPOLOGIES), default='three',
                            help='Device layout to rehearse; a coordinator run takes it from its pairing config.')
@@ -1047,6 +1057,11 @@ def main():
     if a.budgets is None: a.budgets = list(DEFAULT_BUDGETS[devices])
     stray = {a.kill_worker, *a.plain_local} - {None, *TOPOLOGIES[devices]}
     if a.mode == 'loopback' and stray: parser.error(f'not in the {devices}-device layout: {", ".join(sorted(stray))}')
+    if getattr(a, 'layers', None):
+        try:
+            layout = TOPOLOGIES[devices] if a.mode != 'coordinator' else topology(json.loads(a.config.read_text()))[1]
+            layer_plan(a.layers, layout)
+        except (OSError, ValueError, KeyError) as e: parser.error(str(e))
     return asyncio.run(run_coordinator(a))
 
 if __name__ == '__main__':

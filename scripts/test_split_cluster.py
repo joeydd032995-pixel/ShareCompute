@@ -112,6 +112,102 @@ class TwoDeviceTests(unittest.TestCase):
         made = run('init', '--devices', 'two', '--host', '192.168.1.10', '--dir', str(Path(self.tmp.name) / 'cli'))
         self.assertEqual(made.returncode, 0, made.stderr); self.assertIn('android, iphone', made.stdout)
 
+class LayerPlanTests(unittest.TestCase):
+    """The opt-in `--layers` placement (F60, F61). Default placement by budget is unchanged and covered above."""
+    TWO = split_cluster.TOPOLOGIES['two']
+    def test_the_mirror_reproduces_the_placement_the_physical_devices_used(self):
+        # F60 cold and warm, 3B Q8_0 (36 layers) on budgets 768 / 2048 / 1536: report.json workers[*].layers.
+        placed = dict(zip(NODES, placed_layers([768, 2048, 1536], 36)))
+        self.assertEqual(describe_layers(placed), 'laptop 0-6, android 7-23, iphone 24-36')
+    def test_the_f60_plan_places_one_fifteen_twenty_and_the_output_on_the_iphone(self):
+        plan = layer_plan([1, 15, 20])
+        self.assertEqual(plan['shares'], [0.013514, 0.405405, 0.581081])
+        self.assertEqual(plan['planned'], {'laptop': [0], 'android': list(range(1, 16)), 'iphone': list(range(16, 37))})
+        self.assertEqual((plan['n_layer'], plan['output_layer_on']), (36, 'iphone'))
+    def test_every_plan_on_these_models_is_realised_exactly(self):
+        # Half a layer of margin at each boundary: no split of 36 (3B) or 28 (Coder 1.5B) layers is moved by rounding.
+        for n_layer in (36, 28):
+            for a in range(1, n_layer - 1):
+                for b in range(1, n_layer - a):
+                    counts = [a, b, n_layer - a - b]
+                    got = [len(x) for x in placed_layers(layer_plan(counts)['shares'], n_layer)]
+                    self.assertEqual(got, [a, b, n_layer - a - b + 1], counts)
+            for a in range(1, n_layer):
+                counts = [a, n_layer - a]
+                got = [len(x) for x in placed_layers(layer_plan(counts, self.TWO)['shares'], n_layer)]
+                self.assertEqual(got, [a, n_layer - a + 1], counts)
+    def test_unusable_plans_are_refused(self):
+        for counts in ([0, 16, 20], [1, 35], [1, 15, 20, 1], [1.0, 15, 20], [True, 15, 20], [-1, 17, 20]):
+            with self.subTest(counts=counts), self.assertRaises(ValueError): layer_plan(counts)
+        with self.assertRaisesRegex(ValueError, 'each of android, iphone'): layer_plan([1, 15, 20], self.TWO)
+    def test_a_two_device_plan_names_its_own_nodes(self):
+        plan = layer_plan([16, 20], self.TWO)
+        self.assertEqual(list(plan['planned']), ['android', 'iphone']); self.assertEqual(plan['output_layer_on'], 'iphone')
+        self.assertEqual(describe_layers(plan['planned']), 'android 0-15, iphone 16-36')
+    def proof(self, placed, nodes=NODES):
+        log = '\n'.join(f'layer {i:3d} assigned to device RPC{k}' for k, layers in enumerate(placed) for i in layers)
+        records = {n: {'stats': {'peak_bytes': 10, 'graph_calls': 3}, 'bytes': [20, 30],
+                       'hello': {'platform': 'linux', 'simulator': False, 'budget_mib': 64}, 'peer': '127.0.0.1'} for n in nodes}
+        return {'token_ids': [1, 2]}, {'token_ids': [1, 2]}, log, records, dict.fromkeys(nodes, 0), False
+    def test_the_gate_passes_the_planned_placement(self):
+        plan = layer_plan([1, 15, 20])
+        workers = validate_proof(*self.proof(plan['planned'][n] for n in NODES), plan=plan)
+        self.assertEqual([len(workers[n]['layers']) for n in NODES], [1, 15, 21])
+        plan = layer_plan([16, 20], self.TWO)
+        workers = validate_proof(*self.proof((plan['planned'][n] for n in self.TWO), self.TWO), nodes=self.TWO, plan=plan)
+        self.assertEqual([len(workers[n]['layers']) for n in self.TWO], [16, 21])
+    def test_the_gate_refuses_any_other_placement_and_names_both(self):
+        # As if the model had a different layer count, or the probe had ignored the shares.
+        plan = layer_plan([1, 15, 20])
+        with self.assertRaisesRegex(ValueError, r'placed its layers laptop 0-6, android 7-23, iphone 24-36, not the planned '
+                                                r'laptop 0, android 1-15, iphone 16-36'):
+            validate_proof(*self.proof(placed_layers([768, 2048, 1536], 36)), plan=plan)
+    def test_without_a_plan_the_gate_is_unchanged(self):
+        validate_proof(*self.proof(placed_layers([768, 2048, 1536], 36)))
+    def run_cli(self, *args):
+        with mock.patch('sys.argv', ['split_cluster.py', *args]), contextlib.redirect_stderr(io.StringIO()) as err, \
+                self.assertRaises(SystemExit):
+            split_cluster.main()
+        return err.getvalue()
+    def test_the_command_line_refuses_a_bad_plan_before_doing_anything(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'run'; binaries = ['--worker-binary', 'w', '--probe-binary', 'p', '--model', 'm', '--out', str(out)]
+            self.assertIn('at least 1 layer', self.run_cli('loopback', *binaries, '--layers', '0', '16', '20'))
+            self.assertIn('each of android, iphone', self.run_cli('loopback', '--devices', 'two', *binaries, '--layers', '1', '15', '20'))
+            # A coordinator run counts the plan against its pairing's layout, not a --devices flag.
+            pairing = Path(tmp) / 'pairing'; init_cluster(pairing, '192.168.1.10', devices='two')
+            self.assertIn('each of android, iphone', self.run_cli('coordinator', '--config', str(pairing / 'cluster.json'),
+                                                                  *binaries, '--layers', '1', '15', '20'))
+            self.assertFalse(out.exists())
+    def test_a_programmatic_run_with_a_bad_plan_leaves_nothing_behind(self):
+        # The launcher calls run_coordinator directly, past the command line's check.
+        with tempfile.TemporaryDirectory() as tmp:
+            pairing = Path(tmp) / 'pairing'; init_cluster(pairing, '192.168.1.10', devices='two')
+            out = Path(tmp) / 'run'
+            a = mock.Mock(mode='coordinator', config=pairing / 'cluster.json', out=out, layers=[1, 15, 20])
+            with self.assertRaisesRegex(ValueError, 'each of android, iphone'): asyncio.run(split_cluster.run_coordinator(a))
+            self.assertFalse(out.exists())
+
+class BudgetMismatchTests(unittest.TestCase):
+    """A phone app keeps its budget until it restarts (F61), so the laptop's log says what to do about a stale one."""
+    def test_a_stale_budget_is_refused_with_both_numbers_and_the_fix(self):
+        async def scenario(tmp):
+            config = init_cluster(Path(tmp) / 'p', '127.0.0.1', 0)
+            config['nodes']['iphone']['budget_mib'] = 2048  # the pairing now asks for more than the app was started with
+            relay = Relay(config, Path(tmp) / 'p'); await relay.start()
+            try:
+                pair = dict(config['nodes']['iphone'], port=relay.port)
+                reader, writer = await paired_connection(pair)
+                await send(writer, {'node': 'iphone', 'kind': 'control', 'token': pair['token'], 'runtime': REV, 'budget_mib': 1536})
+                self.assertEqual(await asyncio.wait_for(reader.read(), 5), b'')  # refused: the laptop closes it
+                await close(writer)
+                self.assertNotIn('iphone', relay.nodes)
+            finally: await relay.stop()
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as shown: asyncio.run(scenario(tmp))
+        self.assertIn('Rejected iphone control connection from 127.0.0.1: Memory budget mismatch: the iphone app offers '
+                      '1536 MiB and this pairing is for 2048 MiB. Close the iphone app completely, reopen it, and scan its '
+                      'QR code again.', shown.getvalue())
+
 class ReferenceTests(unittest.TestCase):
     """A model too big to run unsplit on the laptop is judged against tokens pinned from a larger machine."""
     def setUp(self):

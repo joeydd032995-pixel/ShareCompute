@@ -9,8 +9,8 @@ import threading
 from unittest import mock
 import unittest
 import zipfile
-from split_launcher import PLACEMENTS, TestKit, make_handler, pairing_code, ThreadingHTTPServer, instance_lock, rank_addresses, startup_banner
 import split_cluster
+from split_launcher import PLACEMENTS, TestKit, make_handler, pairing_code, ThreadingHTTPServer, instance_lock, rank_addresses, startup_banner
 
 class LauncherTests(unittest.TestCase):
     def setUp(self):
@@ -80,6 +80,92 @@ class ModelChoiceTests(unittest.TestCase):
                 self.assertEqual((self.kit.profile,self.kit.model_path.name),(choice,name))
                 self.assertTrue(models.PROFILES[choice]['reference'])
         self.assertEqual(len({p['file'] for p in models.PROFILES.values()}),len(models.PROFILES))
+
+class PlacementTests(unittest.TestCase):
+    """The F60 speed plan (laptop 1 / Android 15 / iPhone 20) next to the default split by memory budget."""
+    DEFAULT=list(split_cluster.DEFAULT_BUDGETS['three'])
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.kit=TestKit(Path(self.tmp.name),devices='three')
+    def pairs(self):
+        return {n:json.loads((self.kit.pair_dir/f'{n}.json').read_text()) for n in split_cluster.NODES}
+    def run_with(self,kit,placement):
+        """prepare_and_run up to the coordinator, returning the arguments it would have been given."""
+        model=kit.directory/'model.gguf';model.write_bytes(b'x');kit.preparing=True;kit.placement=placement;seen={}
+        async def fake(args):
+            seen['args']=args;args.out.mkdir(parents=True);(args.out/'report.json').write_text('{"status":"PASS"}');return 0
+        with mock.patch('split_launcher.cluster.check_binary'), mock.patch('split_launcher.cluster.run_coordinator',fake), \
+             mock.patch('split_launcher.model.digest',return_value=__import__('download_split_model').PROFILES['proof']['sha256']):
+            kit.prepare_and_run('192.168.1.2')
+        self.assertEqual(kit.state['phase'],'done',kit.state['message']);return seen['args']
+    def test_the_default_is_unchanged(self):
+        self.assertEqual(self.kit.placement,'budgets')
+        self.assertEqual(PLACEMENTS['budgets'],{'budgets':None,'layers':None,'profiles':None,'devices':None})
+        args=self.run_with(self.kit,'budgets');self.assertEqual((args.budgets,args.layers),(self.DEFAULT,None))
+        two=TestKit(Path(self.tmp.name)/'two',devices='two')
+        args=self.run_with(two,'budgets');self.assertEqual((args.budgets,args.layers),([2048,1536],None))
+    def test_the_plan_reaches_the_coordinator(self):
+        args=self.run_with(self.kit,'f60');self.assertEqual((args.budgets,args.layers),([768,2048,2048],[1,15,20]))
+        self.assertEqual(self.pairs()['iphone']['budget_mib'],2048)
+    def test_the_plan_is_offered_for_the_capacity_model_only(self):
+        for profile in ('proof','coder','qwen3b-q4'):
+            with self.subTest(profile), self.assertRaises(ValueError): self.kit.start('192.168.1.2',profile,'f60')
+        with self.assertRaises(ValueError): self.kit.start('192.168.1.2','capacity','nope')
+        self.assertFalse(self.kit.state['active'])
+        with mock.patch.object(TestKit,'prepare_and_run'):
+            self.kit.start('192.168.1.2','capacity','f60');self.kit.thread.join()
+        self.assertEqual((self.kit.profile,self.kit.placement),('capacity','f60'))
+    def test_the_plan_is_not_offered_to_two_phones(self):
+        two=TestKit(Path(self.tmp.name)/'two',devices='two')
+        with self.assertRaisesRegex(ValueError,'laptop, Android and iPhone'): two.start('192.168.1.2','capacity','f60')
+        self.assertFalse(two.state['active'])
+        import split_launcher
+        self.assertIn("document.getElementById('placement-row').hidden=true",split_launcher.PAGE)
+    def test_the_plan_realises_its_layers_inside_its_budgets(self):
+        plan=split_cluster.layer_plan(PLACEMENTS['f60']['layers'])
+        self.assertEqual(split_cluster.describe_layers(plan['planned']),'laptop 0, android 1-15, iphone 16-36')
+        # F60's memory model for the 3B Q8_0 model: 78.119 MiB of weights and 0.5 MiB of cache a layer, the
+        # 315.30 MiB output layer on the iPhone, and compute buffers of 11.9 MiB (39.9 MiB on the last node).
+        need=[n*(78.119+.5)+cb for n,cb in zip(PLACEMENTS['f60']['layers'],(11.9,11.9,39.9))];need[2]+=315.30
+        for node,mib,budget in zip(split_cluster.NODES,need,PLACEMENTS['f60']['budgets']):
+            with self.subTest(node): self.assertLess(mib,budget)
+        self.assertGreater(need[2],self.DEFAULT[2]) # why the iPhone's budget had to rise
+    def test_switching_split_changes_only_the_iphone_budget_and_says_so(self):
+        self.assertEqual(self.kit.prepare_pairing('192.168.1.2',self.DEFAULT),[])
+        before=self.pairs()
+        changed=self.kit.prepare_pairing('192.168.1.3',PLACEMENTS['f60']['budgets'])
+        self.assertEqual(changed,[('iphone',1536,2048)])
+        after=self.pairs()
+        self.assertEqual({n:p['budget_mib'] for n,p in after.items()},{'laptop':768,'android':2048,'iphone':2048})
+        for n in split_cluster.NODES: # same token and pin, so the Android phone need not scan again
+            self.assertEqual((after[n]['token'],after[n]['pin'],after[n]['host']),(before[n]['token'],before[n]['pin'],'192.168.1.3'))
+        cluster=json.loads((self.kit.pair_dir/'cluster.json').read_text())
+        self.assertEqual(cluster['nodes']['iphone']['budget_mib'],2048)
+        notice=self.kit.snapshot()['notice']
+        self.assertIn('iPhone memory budget is now 2,048 MiB (it was 1,536 MiB)',notice);self.assertNotIn('Android',notice)
+        self.assertIn('the laptop refuses the old pairing',notice)
+        self.assertEqual(self.kit.prepare_pairing('192.168.1.3',PLACEMENTS['f60']['budgets']),[]) # nothing more to do
+        self.assertEqual(self.kit.prepare_pairing('192.168.1.3',self.DEFAULT),[('iphone',2048,1536)])
+    def test_the_notice_goes_once_the_iphone_has_joined(self):
+        self.kit.prepare_pairing('192.168.1.2',self.DEFAULT);self.kit.prepare_pairing('192.168.1.2',PLACEMENTS['f60']['budgets'])
+        self.kit.current_out=Path(self.tmp.name)/'run';self.kit.state.update(active=True,phase='running')
+        (self.kit.directory/'active.log').write_text('Joined laptop: linux\nJoined android: android\n')
+        self.assertIn('iPhone',self.kit.snapshot()['notice'])
+        (self.kit.directory/'active.log').write_text('Joined laptop: linux\nJoined android: android\nJoined iphone: ios\n')
+        self.assertEqual(self.kit.snapshot()['notice'],'')
+    def test_a_fresh_pairing_is_made_with_the_plans_budgets(self):
+        self.assertEqual(self.kit.prepare_pairing('192.168.1.2',PLACEMENTS['f60']['budgets']),[])
+        self.assertEqual(self.pairs()['iphone']['budget_mib'],2048)
+    def test_start_passes_the_chosen_split_through(self):
+        secret='s';server=ThreadingHTTPServer(('127.0.0.1',0),make_handler(self.kit,secret))
+        thread=threading.Thread(target=server.serve_forever);thread.start()
+        try:
+            with mock.patch.object(TestKit,'start') as start:
+                body=json.dumps({'host':'192.168.1.2','profile':'capacity','placement':'f60'})
+                c=HTTPConnection('127.0.0.1',server.server_port)
+                c.request('POST',f'/{secret}/start',body=body,headers={'Origin':f'http://127.0.0.1:{server.server_port}','Content-Type':'application/json'})
+                self.assertEqual(c.getresponse().status,200);c.close()
+            start.assert_called_once_with('192.168.1.2','capacity','f60')
+        finally: server.shutdown();server.server_close();thread.join()
 
 class TwoPhoneTests(unittest.TestCase):
     """The launcher run on the Android phone (Termux) hosts the two-phone layout."""
