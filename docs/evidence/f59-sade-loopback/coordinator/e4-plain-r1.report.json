@@ -1,0 +1,394 @@
+{
+  "status": "PASS",
+  "physical_devices": false,
+  "runtime": "4da6337767f973e2b4d0797e5b323d77d8565e4a",
+  "build": {
+    "coordinator": {
+      "commit": "309d78b871080b402e10954c7f4273e08f1efb52",
+      "short": "309d78b",
+      "dirty": false,
+      "source": "git"
+    },
+    "probe": "309d78b871080b402e10954c7f4273e08f1efb52",
+    "workers": {
+      "laptop": "309d78b871080b402e10954c7f4273e08f1efb52",
+      "android": "309d78b871080b402e10954c7f4273e08f1efb52",
+      "iphone": "309d78b871080b402e10954c7f4273e08f1efb52"
+    },
+    "app_builds": {
+      "laptop": "309d78b871080b402e10954c7f4273e08f1efb52",
+      "android": "309d78b871080b402e10954c7f4273e08f1efb52",
+      "iphone": "309d78b871080b402e10954c7f4273e08f1efb52"
+    },
+    "note": "Each worker reports the ShareCompute commit its native runtime was built from. `app_build` is the surrounding app or kit and is recorded but not compared, because a wrapper may legitimately be stamped differently from the library that computes.",
+    "commits": {
+      "309d78b871080b402e10954c7f4273e08f1efb52": [
+        "android-worker",
+        "coordinator",
+        "iphone-worker",
+        "laptop-worker",
+        "probe"
+      ]
+    },
+    "unknown": [],
+    "mismatch": false,
+    "complete": true
+  },
+  "scope": "three-process-loopback",
+  "identity_note": "Platform and simulator flags are worker reports, not hardware attestation.",
+  "capacity_note": "Small-model splitting proof; does not prove a model larger than any one device fits.",
+  "model_checksum": {
+    "bytes": 1894532160,
+    "seconds": 1.702,
+    "mib_per_s": 1061.3,
+    "heartbeat_limit_s": 10,
+    "exceeded_heartbeat_limit": false
+  },
+  "baseline_source": "pinned-reference",
+  "workers": {
+    "laptop": {
+      "layers": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "graph_calls": 16,
+      "peak_bytes": 311473152,
+      "bytes_to_worker": 298844200,
+      "bytes_from_worker": 124058,
+      "platform": "linux",
+      "simulator": false,
+      "peer": "127.0.0.1",
+      "budget_mib": 768,
+      "cache": {
+        "cache_hit_bytes": 0,
+        "cache_stored_bytes": 0,
+        "cache_rejected": 0
+      },
+      "run_allocated_bytes": 311473152
+    },
+    "android": {
+      "layers": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "graph_calls": 16,
+      "peak_bytes": 663307264,
+      "bytes_to_worker": 647250762,
+      "bytes_from_worker": 124373,
+      "platform": "linux",
+      "simulator": false,
+      "peer": "127.0.0.1",
+      "budget_mib": 2048,
+      "cache": {
+        "cache_hit_bytes": 0,
+        "cache_stored_bytes": 0,
+        "cache_rejected": 0
+      },
+      "run_allocated_bytes": 663307264
+    },
+    "iphone": {
+      "layers": [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28
+      ],
+      "graph_calls": 16,
+      "peak_bytes": 741453824,
+      "bytes_to_worker": 696144385,
+      "bytes_from_worker": 9725258,
+      "platform": "linux",
+      "simulator": false,
+      "peer": "127.0.0.1",
+      "budget_mib": 1536,
+      "cache": {
+        "cache_hit_bytes": 0,
+        "cache_stored_bytes": 0,
+        "cache_rejected": 0
+      },
+      "run_allocated_bytes": 741453824
+    }
+  },
+  "generation": {
+    "backend_logits_returned": false,
+    "backend_sampling": false,
+    "decode_ms": 3558.455668,
+    "ok": true,
+    "prefill_ms": 486.0215,
+    "prompt_tokens": 5,
+    "text": " Paris. Paris is the largest city in France and is the cultural, economic,",
+    "token_ids": [
+      12095,
+      13,
+      12095,
+      374,
+      279,
+      7772,
+      3283,
+      304,
+      9625,
+      323,
+      374,
+      279,
+      12752,
+      11,
+      6955,
+      11
+    ],
+    "token_ms": [
+      220.882022,
+      216.630026,
+      218.894486,
+      220.162974,
+      224.510063,
+      223.766026,
+      221.464881,
+      219.632198,
+      220.349473,
+      219.530341,
+      222.346721,
+      220.806776,
+      216.37753,
+      222.862616,
+      220.527908
+    ],
+    "wall_ms": 7815.838386
+  },
+  "matches_baseline": true,
+  "model_sha256": "507de59046601282ba768a9789900e6ccf60ed93ddf346730b7c68eb0715bc47",
+  "node_timing": {
+    "nodes": {
+      "laptop": {
+        "compute_reported": true,
+        "run_graphs": 16,
+        "run_compute_ms": 746.6,
+        "decode_graphs": 15,
+        "decode_compute_ms_per_graph": 39.62,
+        "decode_rtt_ms": {
+          "n": 36,
+          "min": 0.553,
+          "median": 5.839,
+          "p90": 13.868,
+          "max": 15.876
+        },
+        "load_rtt_ms": {
+          "n": 34,
+          "min": 0.195,
+          "median": 5.624,
+          "p90": 5.624,
+          "max": 5.624
+        }
+      },
+      "android": {
+        "compute_reported": true,
+        "run_graphs": 16,
+        "run_compute_ms": 1593.9,
+        "decode_graphs": 14,
+        "decode_compute_ms_per_graph": 84.66,
+        "decode_rtt_ms": {
+          "n": 36,
+          "min": 0.003,
+          "median": 0.028,
+          "p90": 2.323,
+          "max": 5.908
+        },
+        "load_rtt_ms": {
+          "n": 34,
+          "min": 0.036,
+          "median": 0.62,
+          "p90": 5.635,
+          "max": 5.635
+        }
+      },
+      "iphone": {
+        "compute_reported": true,
+        "run_graphs": 16,
+        "run_compute_ms": 1605.4,
+        "decode_graphs": 14,
+        "decode_compute_ms_per_graph": 90.99,
+        "decode_rtt_ms": {
+          "n": 36,
+          "min": 0.006,
+          "median": 0.179,
+          "p90": 3.535,
+          "max": 5.275
+        },
+        "load_rtt_ms": {
+          "n": 34,
+          "min": 0.181,
+          "median": 0.865,
+          "p90": 1.336,
+          "max": 5.461
+        }
+      }
+    },
+    "token_ms": {
+      "n": 15,
+      "min": 216.378,
+      "median": 220.528,
+      "p90": 223.766,
+      "max": 224.51
+    },
+    "decode_token": {
+      "median_token_ms": 220.528,
+      "workers_compute_ms": 215.27,
+      "other_ms": 5.26,
+      "other_share": 0.024,
+      "note": "other = network, relay, TLS and the probe itself (client-side graph and sampling); assumes one graph per node per token"
+    }
+  },
+  "capacity": {
+    "model_file_bytes": 1894532160,
+    "combined_run_allocated_bytes": 1716234240,
+    "largest_worker_budget_bytes": 2147483648,
+    "exceeds_largest_worker_budget": false
+  },
+  "device_logs": {
+    "laptop": {
+      "received": true,
+      "file": "devices/laptop/laptop-worker.log",
+      "bytes": 7354
+    },
+    "android": {
+      "received": true,
+      "file": "devices/android/android-worker.log",
+      "bytes": 7348
+    },
+    "iphone": {
+      "received": true,
+      "file": "devices/iphone/iphone-worker.log",
+      "bytes": 7340
+    }
+  },
+  "phases": {
+    "total_ms": 10459.2,
+    "measured_ms": 10447.1,
+    "unaccounted_ms": 12.1,
+    "phases": [
+      {
+        "name": "startup",
+        "at_ms": 1.6,
+        "duration_ms": 7.5,
+        "ok": true
+      },
+      {
+        "name": "pairing_ready",
+        "at_ms": 9.5,
+        "duration_ms": null,
+        "ok": true
+      },
+      {
+        "name": "probe_build",
+        "at_ms": 12.6,
+        "duration_ms": null,
+        "ok": true,
+        "build": "309d78b"
+      },
+      {
+        "name": "await_workers",
+        "at_ms": 13.0,
+        "duration_ms": 100.2,
+        "ok": true,
+        "joined": [
+          "android",
+          "iphone",
+          "laptop"
+        ]
+      },
+      {
+        "name": "model_checksum",
+        "at_ms": 113.4,
+        "duration_ms": 1702.4,
+        "ok": true,
+        "bytes": 1894532160,
+        "mib_per_s": 1061.3
+      },
+      {
+        "name": "load_reference",
+        "at_ms": 1816.0,
+        "duration_ms": 0.2,
+        "ok": true
+      },
+      {
+        "name": "split_generation",
+        "at_ms": 1816.3,
+        "duration_ms": 7835.7,
+        "ok": true
+      },
+      {
+        "name": "settle_counters",
+        "at_ms": 9652.1,
+        "duration_ms": 801.1,
+        "ok": true
+      },
+      {
+        "name": "upload:laptop",
+        "at_ms": 2220.1,
+        "duration_ms": 1419.1,
+        "ok": true,
+        "parent": "split_generation",
+        "resolution_ms": 102.3,
+        "first_step": 5878711,
+        "first_step_share": 0.02,
+        "to_worker": 298844200
+      },
+      {
+        "name": "upload:android",
+        "at_ms": 2320.8,
+        "duration_ms": 2728.5,
+        "ok": true,
+        "parent": "split_generation",
+        "resolution_ms": 102.3,
+        "first_step": 23011963,
+        "first_step_share": 0.036,
+        "to_worker": 647250762
+      },
+      {
+        "name": "upload:iphone",
+        "at_ms": 2724.7,
+        "duration_ms": 2828.4,
+        "ok": true,
+        "parent": "split_generation",
+        "resolution_ms": 102.3,
+        "first_step": 9148937,
+        "first_step_share": 0.013,
+        "to_worker": 696144385
+      }
+    ]
+  },
+  "host_memory": {
+    "at_start": {
+      "total_bytes": 16868503552,
+      "available_bytes": 15680548864
+    },
+    "min_available_bytes": 13900808192,
+    "samples": 6
+  },
+  "loop_stalls": {
+    "count": 0,
+    "worst_seconds": 0.0,
+    "stalls": []
+  },
+  "event_log": "events.jsonl"
+}

@@ -1067,6 +1067,64 @@ Operator asked that every device's logs be downloadable from any one device, fro
 - Tests: `test_split_cluster.py` 92 OK (two new), `test_split_launcher.py` 14 OK (export test extended), the full `verify_split_runtime.py` gate passed with the new device-logs check, including worker death. Android `javac -Xlint:all` clean against Robolectric's android-all 14 jar (no SDK here). Swift not compiled here; CI's iOS simulator job now asserts the app sent its log and saved the bundle.
 - **Not done:** any physical run. An app installed before this change does not answer and its log is listed as missing.
 
+## 2026-12-18 — F59: SADE (symmetry-aware distributed execution) investigation, loopback only
+
+The operator asked whether symmetry ideas (equivariant updates, worker equivalence classes, fundamental domains, local communication graphs, Lyapunov functions, barrier-free execution, symmetric tensor partitioning, reusable templates) reduce *actual* work in the split, not merely scheduling decisions. No production file was changed.
+
+- **Mapped** the per-token path, the coordinator and relay, `ShareComputeCore` and the simulations, and every recorded measurement (`research_notes/ShareCompute SADE/`). The native split does not use `ShareComputeCore` at all.
+- **Ran on loopback** (`docs/evidence/f59-sade-loopback/`): 40 harness runs and 5 production-coordinator runs, all with tokens equal to the pinned reference.
+  - E1 graph reuse: −94% upload a token, already on.
+  - E2 the laptop's layers inside the probe: one link fewer, time within noise.
+  - E3/E5 capability placement, pre-registered: −14.6% Coder, −14.0% 3B under the real budgets.
+  - E6 a 2×2 interleaved over four rounds: placement −10.4% ± 3.3, locality within noise.
+  - E4 relay TLS: about 0.75 ms a token.
+- **Built** `tools/sade_plan.py`, a planner that searches splits under the budgets, realizes them as `tensor_split` shares and checks them against llama.cpp's own formula. Its self-test and negative control pass. Also built `tools/physical_projection.py`, the derived device projection.
+- **Wrote** `reports/ShareCompute SADE feasibility.md` (all nine deliverables) and finding F59.
+- **Not done:** any physical run, any production change. An automated map spot-check was stopped before it reported, after the operator asked to stop using multi-agent workflows; the report's own references were checked by hand.
+
+## 2026-12-18 — F60: first physical per-node timing (cold and warm 3B runs), re-plan from it
+
+The operator sent the all-device log bundles of a cold and a warm 3B Q8_0 run. Both were `PASS` with identical tokens, one commit (`309d78b`) on all five components, and both phones' logs present. They are the first physical reports with `node_timing`, the calibration F59 ranked first.
+
+- **Measured:**
+  - Per layer: laptop 61.5 ms cold and 49.2 warm, Android 7.8, iPhone 3.5-3.6. The laptop's stage is 51-53% of a token (809.6 ms cold, 680.8 warm).
+  - The phones repeat within 1.6%; the laptop was 20% slower cold.
+  - The laptop's first graph is most of prefill (9.4 s cold, 5.1 s warm).
+  - `decode_ms` ÷ 15 overstates a token, which biased F59's projection.
+  - The iPhone reported about 2,080 MB headroom; the Android phone was near its real memory limit.
+  - Warm, the cache served every cacheable weight on both phones, none rejected.
+- **Derived** (`docs/evidence/physical-f60-calibration/tools/replan.py`): the same plans from both runs. 5 / 17 / 14 → about 1.44-1.70 tok/s within today's memory; 1 / 15 / 20 → about 2.1-2.5 tok/s with the iPhone's budget raised.
+- **Recorded:**
+  - Both bundles, masked (LAN addresses, Windows account name), in `cold/` and `warm/`.
+  - Finding F60.
+  - An update note in the F59 report.
+  - A `CLAUDE.md` status row.
+- **Not done:** any re-planned run; the shares override (production change).
+- **Found in passing:** `docs/evidence/physical-f55-coder/` still has the Windows account name in four committed files (`cold/` and `warm/` `events.jsonl` and `split.log`), unmasked. It was left as it is, pending the operator.
+
+## 2026-12-18 — F61: the 1 / 15 / 20 speed plan, built and run on loopback
+
+The operator approved the production change for 1 / 15 / 20 only ("Just 1/15/20").
+
+- **Built** (commit `339158b`):
+  - `split_cluster.py --layers L A I`, from a float32 mirror of llama.cpp's placement formula with a half-layer margin.
+  - A placement check in `validate_proof`, and a `placement` block on every report.
+  - A clearer refusal when a phone joins with a stale budget.
+  - In the launcher, a **Layer split** choice. Its **Speed plan** (3B capacity model only) raises the iPhone's budget to 2,048 MiB, keeps the token and pin, and tells the operator to restart the iPhone app and rescan.
+  - The phone apps are unchanged.
+- **Tests:**
+  - `test_split_cluster.py`: 100 OK. That includes 8 new tests: the F60 placement reproduction, all 946 three-way plans of 36 and 28 layers, and the gate in both directions.
+  - `test_split_launcher.py`: 21 OK, 7 new.
+  - `validate-agents.py` passes.
+  - The dashboard was checked in headless Chromium.
+  - Without the margin, proportional shares misplace 192 of the 946 plans.
+- **Loopback** (runtime rebuilt from `339158b`, `docs/evidence/f61-layer-plan-loopback/`):
+  - The plan PASSes with 0 / 1-15 / 16-36, allocations 89.9 / 1,191.1 / 1,927.5 MiB, and tokens equal to the reference.
+  - The default PASSes unchanged, with the same combined bytes as F60.
+  - The 36-layer plan on the 28-layer Coder model FAILs at the new check, although its tokens matched.
+  - Median token time is the same both ways on one CPU (419.9 vs 420.3 ms), so speed is untested.
+- **Recorded:** finding F61, a `CLAUDE.md` row, the operator guide's "Speed plan" section, and `task_plan.md` (f).
+- **Not done:** any physical run; 5 / 17 / 14 in the kit; the F55 account-name masking (still waiting for the operator).
 ## 2026-12-17 — Two-device mode: Android phone hosts, iPhone 16e computes
 
 Operator asked whether the split can run on the two phones alone. The laptop had three jobs (coordinator, probe, own worker). Of the two phones, only Android can take them: iOS gives an app no subprocesses, no Python and no long-lived server.

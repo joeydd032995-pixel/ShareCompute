@@ -1,0 +1,7327 @@
+{
+ "assumptions": [
+  "What capability placement could be worth on the operator's devices: a DERIVED projection, not a measurement.",
+  "",
+  "No device's per-layer decode cost has been measured (no physical report has node_timing), so the inputs below are",
+  "assumptions, the result is given as a function of them, and the one physical number that IS measured, the decode",
+  "step, is used to throw out combinations that cannot be true.",
+  "",
+  "  c_L  laptop per-layer cost = f * c_host, c_host being the F59 host's per-layer cost at 2 threads (Coder 7.01 ms,",
+  "       3B 11.96 ms). f is the laptop's slowdown on the only model it ran alone, the 0.5B Q4_K_M (F37/F39: 618.7-725.7",
+  "       ms a step). Two anchors disagree by 2x because the two loopback hosts disagree on Q8_0 but not on the 0.5B:",
+  "         F59 host: 0.5B 156.4-167.6 ms a step (runs/local-calibration.json), so f = 3.7-4.6;",
+  "         F56 host: 0.5B 172.5 ms a token but Coder 14.6-15.3 ms a layer (2.1x the F59 host), so f = 7.5-9.2.",
+  "       Which host's Q8_0 speed the laptop resembles is unknown, so all four values are swept.",
+  "  c_A, c_I  phone per-layer costs = c_L / r, r swept 2-12 (the F37 0.5B split bounds r >= about 2); the iPhone is",
+  "       either equal to the Android or twice as fast (its DRAM is quoted 2-4x faster; secondary source).",
+  "  head  on the last device, costing head_cost_layers of its per-layer cost (loopback: Coder 4.40, 3B 2.82).",
+  "  o    the non-compute remainder, implied by the measured step: o = S - sum(n_i c_i) - head. A combination whose",
+  "       implied o is below 25 ms for every measured step (the logits row alone at the relay's 27 MB/s is 22.5 ms) is",
+  "       infeasible and dropped from the ranges.",
+  "  margin  every node keeps 64 MiB under its budget (a judgement, not derived; the memory model is exact only at",
+  "       the recorded context). Budgets are the kit's 768 / 2,048 / 1,536 MiB.",
+  "Measured steps (decode_ms / 15): Coder 655.1-706.9 ms (F55, F57), 3B 763.9-908.1 ms (F43-F48)."
+ ],
+ "scenarios": [
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    157.1,
+    208.9
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 13.0,
+    "iphone": 13.0
+   },
+   "compute_now_ms": 498.0,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 64.8,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.56,
+    1.69
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    157.1,
+    208.9
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 13.0,
+    "iphone": 13.0
+   },
+   "compute_now_ms": 498.0,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 64.8,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.56,
+    1.69
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    244.0,
+    295.8
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 13.0,
+    "iphone": 6.5
+   },
+   "compute_now_ms": 411.1,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 162.1,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.84,
+    2.03
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    244.0,
+    295.8
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 13.0,
+    "iphone": 6.5
+   },
+   "compute_now_ms": 411.1,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 162.1,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.84,
+    2.03
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    271.2,
+    323.0
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 8.6,
+    "iphone": 8.6
+   },
+   "compute_now_ms": 383.9,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 86.5,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.61,
+    1.76
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    271.2,
+    323.0
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 8.6,
+    "iphone": 8.6
+   },
+   "compute_now_ms": 383.9,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 86.5,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.61,
+    1.76
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    329.2,
+    381.0
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 8.6,
+    "iphone": 4.3
+   },
+   "compute_now_ms": 325.9,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 151.3,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.8,
+    1.98
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    329.2,
+    381.0
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 8.6,
+    "iphone": 4.3
+   },
+   "compute_now_ms": 325.9,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 151.3,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.8,
+    1.98
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    362.5,
+    414.3
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 5.2,
+    "iphone": 5.2
+   },
+   "compute_now_ms": 292.6,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 103.7,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.66,
+    1.81
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    362.5,
+    414.3
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 5.2,
+    "iphone": 5.2
+   },
+   "compute_now_ms": 292.6,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 103.7,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.66,
+    1.81
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    397.3,
+    449.1
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 5.2,
+    "iphone": 2.6
+   },
+   "compute_now_ms": 257.8,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 142.7,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.77,
+    1.95
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    397.3,
+    449.1
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 5.2,
+    "iphone": 2.6
+   },
+   "compute_now_ms": 257.8,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 142.7,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.77,
+    1.95
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    413.9,
+    465.7
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 3.2,
+    "iphone": 3.2
+   },
+   "compute_now_ms": 241.2,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 113.5,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.69,
+    1.85
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    413.9,
+    465.7
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 3.2,
+    "iphone": 3.2
+   },
+   "compute_now_ms": 241.2,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 113.5,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.69,
+    1.85
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    435.6,
+    487.4
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 3.2,
+    "iphone": 1.6
+   },
+   "compute_now_ms": 219.5,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 137.8,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.76,
+    1.93
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    435.6,
+    487.4
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 3.2,
+    "iphone": 1.6
+   },
+   "compute_now_ms": 219.5,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 137.8,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.76,
+    1.93
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    442.4,
+    494.2
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 2.2,
+    "iphone": 2.2
+   },
+   "compute_now_ms": 212.7,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 118.9,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.7,
+    1.86
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    442.4,
+    494.2
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 2.2,
+    "iphone": 2.2
+   },
+   "compute_now_ms": 212.7,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 118.9,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.7,
+    1.86
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    456.9,
+    508.7
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 2.2,
+    "iphone": 1.1
+   },
+   "compute_now_ms": 198.2,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 135.1,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.75,
+    1.92
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 3.7,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    456.9,
+    508.7
+   ],
+   "c_ms": {
+    "laptop": 25.9,
+    "android": 2.2,
+    "iphone": 1.1
+   },
+   "compute_now_ms": 198.2,
+   "laptop_stage_now_ms": 155.6,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 135.1,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.75,
+    1.92
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    36.0,
+    87.8
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 16.1,
+    "iphone": 16.1
+   },
+   "compute_now_ms": 619.1,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 80.6,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.6,
+    1.74
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    36.0,
+    87.8
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 16.1,
+    "iphone": 16.1
+   },
+   "compute_now_ms": 619.1,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 80.6,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.6,
+    1.74
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    144.0,
+    195.8
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 16.1,
+    "iphone": 8.1
+   },
+   "compute_now_ms": 511.1,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 201.5,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.98,
+    2.2
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    144.0,
+    195.8
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 16.1,
+    "iphone": 8.1
+   },
+   "compute_now_ms": 511.1,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 201.5,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.98,
+    2.2
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    177.9,
+    229.7
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 10.7,
+    "iphone": 10.7
+   },
+   "compute_now_ms": 477.2,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 107.5,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.67,
+    1.83
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    177.9,
+    229.7
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 10.7,
+    "iphone": 10.7
+   },
+   "compute_now_ms": 477.2,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 107.5,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.67,
+    1.83
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    249.9,
+    301.7
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 10.7,
+    "iphone": 5.4
+   },
+   "compute_now_ms": 405.2,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 188.1,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.93,
+    2.14
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    249.9,
+    301.7
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 10.7,
+    "iphone": 5.4
+   },
+   "compute_now_ms": 405.2,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 188.1,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.93,
+    2.14
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    291.4,
+    343.2
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 6.4,
+    "iphone": 6.4
+   },
+   "compute_now_ms": 363.7,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 129.0,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.73,
+    1.9
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    291.4,
+    343.2
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 6.4,
+    "iphone": 6.4
+   },
+   "compute_now_ms": 363.7,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 129.0,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.73,
+    1.9
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    334.6,
+    386.4
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 6.4,
+    "iphone": 3.2
+   },
+   "compute_now_ms": 320.5,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 177.4,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.89,
+    2.09
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    334.6,
+    386.4
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 6.4,
+    "iphone": 3.2
+   },
+   "compute_now_ms": 320.5,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 177.4,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.89,
+    2.09
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    355.2,
+    407.0
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 4.0,
+    "iphone": 4.0
+   },
+   "compute_now_ms": 299.9,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 141.1,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.77,
+    1.95
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    355.2,
+    407.0
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 4.0,
+    "iphone": 4.0
+   },
+   "compute_now_ms": 299.9,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 141.1,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.77,
+    1.95
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    382.2,
+    434.0
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 4.0,
+    "iphone": 2.0
+   },
+   "compute_now_ms": 272.9,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 171.3,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.87,
+    2.07
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    382.2,
+    434.0
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 4.0,
+    "iphone": 2.0
+   },
+   "compute_now_ms": 272.9,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 171.3,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.87,
+    2.07
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    390.7,
+    442.5
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 2.7,
+    "iphone": 2.7
+   },
+   "compute_now_ms": 264.4,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 147.8,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.79,
+    1.97
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    390.7,
+    442.5
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 2.7,
+    "iphone": 2.7
+   },
+   "compute_now_ms": 264.4,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 147.8,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.79,
+    1.97
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    408.7,
+    460.5
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 2.7,
+    "iphone": 1.3
+   },
+   "compute_now_ms": 246.4,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 167.9,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.86,
+    2.05
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 4.6,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    408.7,
+    460.5
+   ],
+   "c_ms": {
+    "laptop": 32.2,
+    "android": 2.7,
+    "iphone": 1.3
+   },
+   "compute_now_ms": 246.4,
+   "laptop_stage_now_ms": 193.5,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 167.9,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.86,
+    2.05
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -354.3,
+    -302.5
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 26.3,
+    "iphone": 26.3
+   },
+   "compute_now_ms": 1009.4,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 131.4,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -354.3,
+    -302.5
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 26.3,
+    "iphone": 26.3
+   },
+   "compute_now_ms": 1009.4,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 131.4,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -178.2,
+    -126.4
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 26.3,
+    "iphone": 13.1
+   },
+   "compute_now_ms": 833.3,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 328.6,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -178.2,
+    -126.4
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 26.3,
+    "iphone": 13.1
+   },
+   "compute_now_ms": 833.3,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 328.6,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -123.0,
+    -71.2
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 17.5,
+    "iphone": 17.5
+   },
+   "compute_now_ms": 778.1,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 175.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -123.0,
+    -71.2
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 17.5,
+    "iphone": 17.5
+   },
+   "compute_now_ms": 778.1,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 175.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    -5.6,
+    46.2
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 17.5,
+    "iphone": 8.8
+   },
+   "compute_now_ms": 660.7,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 306.7,
+   "tok_s_now": [
+    1.41
+   ],
+   "tok_s_projected": [
+    2.5
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    -5.6,
+    46.2
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 17.5,
+    "iphone": 8.8
+   },
+   "compute_now_ms": 660.7,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 306.7,
+   "tok_s_now": [
+    1.41
+   ],
+   "tok_s_projected": [
+    2.5
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    62.1,
+    113.9
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 10.5,
+    "iphone": 10.5
+   },
+   "compute_now_ms": 593.0,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 210.3,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.01,
+    2.25
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    62.1,
+    113.9
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 10.5,
+    "iphone": 10.5
+   },
+   "compute_now_ms": 593.0,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 210.3,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.01,
+    2.25
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    132.5,
+    184.3
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 10.5,
+    "iphone": 5.3
+   },
+   "compute_now_ms": 522.6,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 289.2,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.39,
+    2.73
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    132.5,
+    184.3
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 10.5,
+    "iphone": 5.3
+   },
+   "compute_now_ms": 522.6,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 289.2,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.39,
+    2.73
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    166.2,
+    218.0
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 6.6,
+    "iphone": 6.6
+   },
+   "compute_now_ms": 488.9,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 230.0,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.1,
+    2.35
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    166.2,
+    218.0
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 6.6,
+    "iphone": 6.6
+   },
+   "compute_now_ms": 488.9,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 230.0,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.1,
+    2.35
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    210.2,
+    262.0
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 6.6,
+    "iphone": 3.3
+   },
+   "compute_now_ms": 444.9,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 279.3,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.34,
+    2.66
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    210.2,
+    262.0
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 6.6,
+    "iphone": 3.3
+   },
+   "compute_now_ms": 444.9,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 279.3,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.34,
+    2.66
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    224.0,
+    275.8
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 4.4,
+    "iphone": 4.4
+   },
+   "compute_now_ms": 431.1,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 241.0,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.15,
+    2.41
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    224.0,
+    275.8
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 4.4,
+    "iphone": 4.4
+   },
+   "compute_now_ms": 431.1,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 241.0,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.15,
+    2.41
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    253.3,
+    305.1
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 4.4,
+    "iphone": 2.2
+   },
+   "compute_now_ms": 401.8,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 273.8,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.31,
+    2.62
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 7.5,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    253.3,
+    305.1
+   ],
+   "c_ms": {
+    "laptop": 52.6,
+    "android": 4.4,
+    "iphone": 2.2
+   },
+   "compute_now_ms": 401.8,
+   "laptop_stage_now_ms": 315.4,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 273.8,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.31,
+    2.62
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -583.1,
+    -531.3
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 32.2,
+    "iphone": 32.2
+   },
+   "compute_now_ms": 1238.2,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 161.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -583.1,
+    -531.3
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 32.2,
+    "iphone": 32.2
+   },
+   "compute_now_ms": 1238.2,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 161.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -367.1,
+    -315.3
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 32.2,
+    "iphone": 16.1
+   },
+   "compute_now_ms": 1022.2,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 403.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -367.1,
+    -315.3
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 32.2,
+    "iphone": 16.1
+   },
+   "compute_now_ms": 1022.2,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 403.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -299.4,
+    -247.6
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 21.5,
+    "iphone": 21.5
+   },
+   "compute_now_ms": 954.5,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 215.0,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -299.4,
+    -247.6
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 21.5,
+    "iphone": 21.5
+   },
+   "compute_now_ms": 954.5,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 215.0,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -155.3,
+    -103.5
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 21.5,
+    "iphone": 10.7
+   },
+   "compute_now_ms": 810.4,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 376.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -155.3,
+    -103.5
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 21.5,
+    "iphone": 10.7
+   },
+   "compute_now_ms": 810.4,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 376.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -72.4,
+    -20.6
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 12.9,
+    "iphone": 12.9
+   },
+   "compute_now_ms": 727.5,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 258.0,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -72.4,
+    -20.6
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 12.9,
+    "iphone": 12.9
+   },
+   "compute_now_ms": 727.5,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 258.0,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    14.0,
+    65.8
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 12.9,
+    "iphone": 6.4
+   },
+   "compute_now_ms": 641.1,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 354.7,
+   "tok_s_now": [
+    1.41
+   ],
+   "tok_s_projected": [
+    2.84
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    14.0,
+    65.8
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 12.9,
+    "iphone": 6.4
+   },
+   "compute_now_ms": 641.1,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 354.7,
+   "tok_s_now": [
+    1.41
+   ],
+   "tok_s_projected": [
+    2.84
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    55.3,
+    107.1
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 8.1,
+    "iphone": 8.1
+   },
+   "compute_now_ms": 599.8,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 282.2,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.35,
+    2.68
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    55.3,
+    107.1
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 8.1,
+    "iphone": 8.1
+   },
+   "compute_now_ms": 599.8,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 282.2,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.35,
+    2.68
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    109.3,
+    161.1
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 8.1,
+    "iphone": 4.0
+   },
+   "compute_now_ms": 545.8,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 342.6,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.75,
+    3.2
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    109.3,
+    161.1
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 8.1,
+    "iphone": 4.0
+   },
+   "compute_now_ms": 545.8,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 342.6,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.75,
+    3.2
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    126.3,
+    178.1
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 5.4,
+    "iphone": 5.4
+   },
+   "compute_now_ms": 528.8,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 295.6,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.43,
+    2.78
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    126.3,
+    178.1
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 5.4,
+    "iphone": 5.4
+   },
+   "compute_now_ms": 528.8,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 16,
+    "iphone": 11
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 776.4,
+    "iphone": 802.9
+   },
+   "min_headroom_mib": 710.6,
+   "shares": [
+    0.017241,
+    0.551724,
+    0.431034
+   ],
+   "saving_ms": 295.6,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.43,
+    2.78
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    162.3,
+    214.1
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 5.4,
+    "iphone": 2.7
+   },
+   "compute_now_ms": 492.8,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 335.9,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.7,
+    3.13
+   ]
+  },
+  {
+   "model": "coder",
+   "f": 9.2,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    162.3,
+    214.1
+   ],
+   "c_ms": {
+    "laptop": 64.5,
+    "android": 5.4,
+    "iphone": 2.7
+   },
+   "compute_now_ms": 492.8,
+   "laptop_stage_now_ms": 387.0,
+   "plan": {
+    "laptop": 1,
+    "android": 3,
+    "iphone": 24
+   },
+   "alloc_mib": {
+    "laptop": 57.4,
+    "android": 153.3,
+    "iphone": 1426.1
+   },
+   "min_headroom_mib": 109.9,
+   "shares": [
+    0.017241,
+    0.103448,
+    0.87931
+   ],
+   "saving_ms": 335.9,
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    2.7,
+    3.13
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -249.9,
+    -105.7
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 22.1,
+    "iphone": 22.1
+   },
+   "compute_now_ms": 1013.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 132.8,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -249.9,
+    -105.7
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 22.1,
+    "iphone": 22.1
+   },
+   "compute_now_ms": 1013.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 132.8,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    -86.0,
+    58.2
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 22.1,
+    "iphone": 11.1
+   },
+   "compute_now_ms": 849.9,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 154.9,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    1.33
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    -86.0,
+    58.2
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 22.1,
+    "iphone": 11.1
+   },
+   "compute_now_ms": 849.9,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 167.9,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    1.35
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    -15.2,
+    129.0
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 14.8,
+    "iphone": 14.8
+   },
+   "compute_now_ms": 779.1,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 177.0,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    1.37
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    -15.2,
+    129.0
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 14.8,
+    "iphone": 14.8
+   },
+   "compute_now_ms": 779.1,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 177.0,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    1.37
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    94.1,
+    238.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 14.8,
+    "iphone": 7.4
+   },
+   "compute_now_ms": 669.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 191.8,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.4,
+    1.75
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    94.1,
+    238.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 14.8,
+    "iphone": 7.4
+   },
+   "compute_now_ms": 669.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 200.5,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.41,
+    1.77
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    172.5,
+    316.7
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 8.9,
+    "iphone": 8.9
+   },
+   "compute_now_ms": 591.4,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 212.4,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.44,
+    1.81
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    172.5,
+    316.7
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 8.9,
+    "iphone": 8.9
+   },
+   "compute_now_ms": 591.4,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 212.4,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.44,
+    1.81
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    238.1,
+    382.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 8.9,
+    "iphone": 4.4
+   },
+   "compute_now_ms": 525.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 221.3,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.46,
+    1.84
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    238.1,
+    382.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 8.9,
+    "iphone": 4.4
+   },
+   "compute_now_ms": 525.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 226.5,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.47,
+    1.86
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    278.1,
+    422.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 5.5,
+    "iphone": 5.5
+   },
+   "compute_now_ms": 485.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 232.3,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.48,
+    1.88
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    278.1,
+    422.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 5.5,
+    "iphone": 5.5
+   },
+   "compute_now_ms": 485.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 232.3,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.48,
+    1.88
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    319.1,
+    463.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 5.5,
+    "iphone": 2.8
+   },
+   "compute_now_ms": 444.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 237.9,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.49,
+    1.9
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    319.1,
+    463.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 5.5,
+    "iphone": 2.8
+   },
+   "compute_now_ms": 444.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 241.1,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.5,
+    1.91
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    336.8,
+    481.0
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 3.7,
+    "iphone": 3.7
+   },
+   "compute_now_ms": 427.1,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 243.4,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.5,
+    1.92
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    336.8,
+    481.0
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 3.7,
+    "iphone": 3.7
+   },
+   "compute_now_ms": 427.1,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 243.4,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.5,
+    1.92
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    364.1,
+    508.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 3.7,
+    "iphone": 1.8
+   },
+   "compute_now_ms": 399.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 247.1,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.51,
+    1.93
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 3.7,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    364.1,
+    508.3
+   ],
+   "c_ms": {
+    "laptop": 44.3,
+    "android": 3.7,
+    "iphone": 1.8
+   },
+   "compute_now_ms": 399.8,
+   "laptop_stage_now_ms": 309.8,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 249.2,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.52,
+    1.94
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -496.5,
+    -352.3
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 27.5,
+    "iphone": 27.5
+   },
+   "compute_now_ms": 1260.4,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 165.0,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -496.5,
+    -352.3
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 27.5,
+    "iphone": 27.5
+   },
+   "compute_now_ms": 1260.4,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 165.0,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -292.7,
+    -148.5
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 27.5,
+    "iphone": 13.8
+   },
+   "compute_now_ms": 1056.6,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 192.6,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -292.7,
+    -148.5
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 27.5,
+    "iphone": 13.8
+   },
+   "compute_now_ms": 1056.6,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 208.8,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -204.7,
+    -60.5
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 18.3,
+    "iphone": 18.3
+   },
+   "compute_now_ms": 968.6,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 220.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -204.7,
+    -60.5
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 18.3,
+    "iphone": 18.3
+   },
+   "compute_now_ms": 968.6,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 220.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    -68.9,
+    75.3
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 18.3,
+    "iphone": 9.2
+   },
+   "compute_now_ms": 832.8,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 238.4,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    1.49
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    -68.9,
+    75.3
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 18.3,
+    "iphone": 9.2
+   },
+   "compute_now_ms": 832.8,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 249.2,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    1.52
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    28.7,
+    172.9
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 11.0,
+    "iphone": 11.0
+   },
+   "compute_now_ms": 735.2,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 264.1,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.55,
+    2.0
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    28.7,
+    172.9
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 11.0,
+    "iphone": 11.0
+   },
+   "compute_now_ms": 735.2,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 264.1,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.55,
+    2.0
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    110.2,
+    254.4
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 11.0,
+    "iphone": 5.5
+   },
+   "compute_now_ms": 653.7,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 275.1,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.58,
+    2.05
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    110.2,
+    254.4
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 11.0,
+    "iphone": 5.5
+   },
+   "compute_now_ms": 653.7,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 281.6,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.6,
+    2.07
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    160.0,
+    304.2
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 6.9,
+    "iphone": 6.9
+   },
+   "compute_now_ms": 603.9,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 288.8,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.61,
+    2.1
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    160.0,
+    304.2
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 6.9,
+    "iphone": 6.9
+   },
+   "compute_now_ms": 603.9,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 288.8,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.61,
+    2.1
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    210.9,
+    355.1
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 6.9,
+    "iphone": 3.4
+   },
+   "compute_now_ms": 553.0,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 295.7,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.63,
+    2.14
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    210.9,
+    355.1
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 6.9,
+    "iphone": 3.4
+   },
+   "compute_now_ms": 553.0,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 299.8,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.64,
+    2.15
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    232.9,
+    377.1
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 4.6,
+    "iphone": 4.6
+   },
+   "compute_now_ms": 531.0,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 302.6,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.65,
+    2.17
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    232.9,
+    377.1
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 4.6,
+    "iphone": 4.6
+   },
+   "compute_now_ms": 531.0,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 302.6,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.65,
+    2.17
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    266.9,
+    411.1
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 4.6,
+    "iphone": 2.3
+   },
+   "compute_now_ms": 497.0,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 307.2,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.66,
+    2.19
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 4.6,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    266.9,
+    411.1
+   ],
+   "c_ms": {
+    "laptop": 55.0,
+    "android": 4.6,
+    "iphone": 2.3
+   },
+   "compute_now_ms": 497.0,
+   "laptop_stage_now_ms": 385.1,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 309.9,
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.67,
+    2.2
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -1291.1,
+    -1146.9
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 44.9,
+    "iphone": 44.9
+   },
+   "compute_now_ms": 2055.0,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 269.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -1291.1,
+    -1146.9
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 44.9,
+    "iphone": 44.9
+   },
+   "compute_now_ms": 2055.0,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 269.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -958.8,
+    -814.6
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 44.9,
+    "iphone": 22.4
+   },
+   "compute_now_ms": 1722.7,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 313.9,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -958.8,
+    -814.6
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 44.9,
+    "iphone": 22.4
+   },
+   "compute_now_ms": 1722.7,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 340.4,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -815.4,
+    -671.2
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 29.9,
+    "iphone": 29.9
+   },
+   "compute_now_ms": 1579.3,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 358.8,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -815.4,
+    -671.2
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 29.9,
+    "iphone": 29.9
+   },
+   "compute_now_ms": 1579.3,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 358.8,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -593.9,
+    -449.7
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 29.9,
+    "iphone": 15.0
+   },
+   "compute_now_ms": 1357.8,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 388.7,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -593.9,
+    -449.7
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 29.9,
+    "iphone": 15.0
+   },
+   "compute_now_ms": 1357.8,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 406.3,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -434.9,
+    -290.7
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 17.9,
+    "iphone": 17.9
+   },
+   "compute_now_ms": 1198.8,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 430.6,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -434.9,
+    -290.7
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 17.9,
+    "iphone": 17.9
+   },
+   "compute_now_ms": 1198.8,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 430.6,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -301.9,
+    -157.7
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 17.9,
+    "iphone": 9.0
+   },
+   "compute_now_ms": 1065.8,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 448.5,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -301.9,
+    -157.7
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 17.9,
+    "iphone": 9.0
+   },
+   "compute_now_ms": 1065.8,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 459.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -220.8,
+    -76.6
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 11.2,
+    "iphone": 11.2
+   },
+   "compute_now_ms": 984.7,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 470.9,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -220.8,
+    -76.6
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 11.2,
+    "iphone": 11.2
+   },
+   "compute_now_ms": 984.7,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 470.9,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -137.7,
+    6.5
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 11.2,
+    "iphone": 5.6
+   },
+   "compute_now_ms": 901.6,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 482.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -137.7,
+    6.5
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 11.2,
+    "iphone": 5.6
+   },
+   "compute_now_ms": 901.6,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 488.8,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    -101.9,
+    42.3
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 7.5,
+    "iphone": 7.5
+   },
+   "compute_now_ms": 865.8,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 493.4,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    2.41
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    -101.9,
+    42.3
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 7.5,
+    "iphone": 7.5
+   },
+   "compute_now_ms": 865.8,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 493.4,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    2.41
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": true,
+   "implied_o_ms": [
+    -46.5,
+    97.7
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 7.5,
+    "iphone": 3.7
+   },
+   "compute_now_ms": 810.4,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 500.8,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    2.46
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 7.5,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": true,
+   "implied_o_ms": [
+    -46.5,
+    97.7
+   ],
+   "c_ms": {
+    "laptop": 89.7,
+    "android": 7.5,
+    "iphone": 3.7
+   },
+   "compute_now_ms": 810.4,
+   "laptop_stage_now_ms": 627.9,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 505.2,
+   "tok_s_now": [
+    1.1
+   ],
+   "tok_s_projected": [
+    2.48
+   ]
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -1756.9,
+    -1612.7
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 55.0,
+    "iphone": 55.0
+   },
+   "compute_now_ms": 2520.8,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 330.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 2,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -1756.9,
+    -1612.7
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 55.0,
+    "iphone": 55.0
+   },
+   "compute_now_ms": 2520.8,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 330.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -1349.3,
+    -1205.1
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 55.0,
+    "iphone": 27.5
+   },
+   "compute_now_ms": 2113.2,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 385.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 2,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -1349.3,
+    -1205.1
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 55.0,
+    "iphone": 27.5
+   },
+   "compute_now_ms": 2113.2,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 417.6,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -1173.4,
+    -1029.2
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 36.7,
+    "iphone": 36.7
+   },
+   "compute_now_ms": 1937.3,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 440.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 3,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -1173.4,
+    -1029.2
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 36.7,
+    "iphone": 36.7
+   },
+   "compute_now_ms": 1937.3,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 440.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -901.6,
+    -757.4
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 36.7,
+    "iphone": 18.3
+   },
+   "compute_now_ms": 1665.5,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 476.8,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 3,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -901.6,
+    -757.4
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 36.7,
+    "iphone": 18.3
+   },
+   "compute_now_ms": 1665.5,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 498.4,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -706.6,
+    -562.4
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 22.0,
+    "iphone": 22.0
+   },
+   "compute_now_ms": 1470.5,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 528.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 5,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -706.6,
+    -562.4
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 22.0,
+    "iphone": 22.0
+   },
+   "compute_now_ms": 1470.5,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 528.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -543.5,
+    -399.3
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 22.0,
+    "iphone": 11.0
+   },
+   "compute_now_ms": 1307.4,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 550.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 5,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -543.5,
+    -399.3
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 22.0,
+    "iphone": 11.0
+   },
+   "compute_now_ms": 1307.4,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 563.1,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -444.0,
+    -299.8
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 13.8,
+    "iphone": 13.8
+   },
+   "compute_now_ms": 1207.9,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 577.7,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 8,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -444.0,
+    -299.8
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 13.8,
+    "iphone": 13.8
+   },
+   "compute_now_ms": 1207.9,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 577.7,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -342.1,
+    -197.9
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 13.8,
+    "iphone": 6.9
+   },
+   "compute_now_ms": 1106.0,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 591.4,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 8,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -342.1,
+    -197.9
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 13.8,
+    "iphone": 6.9
+   },
+   "compute_now_ms": 1106.0,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 599.5,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -298.1,
+    -153.9
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 9.2,
+    "iphone": 9.2
+   },
+   "compute_now_ms": 1062.0,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 605.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 12,
+   "iphone_vs_android": 1,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -298.1,
+    -153.9
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 9.2,
+    "iphone": 9.2
+   },
+   "compute_now_ms": 1062.0,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 23,
+    "iphone": 12
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1820.1,
+    "iphone": 1298.6
+   },
+   "min_headroom_mib": 227.9,
+   "shares": [
+    0.013514,
+    0.621622,
+    0.364865
+   ],
+   "saving_ms": 605.2,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": false,
+   "feasible": false,
+   "implied_o_ms": [
+    -230.1,
+    -85.9
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 9.2,
+    "iphone": 4.6
+   },
+   "compute_now_ms": 994.0,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "android": 21,
+    "iphone": 14
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "android": 1662.9,
+    "iphone": 1455.9
+   },
+   "min_headroom_mib": 80.1,
+   "shares": [
+    0.013514,
+    0.567568,
+    0.418919
+   ],
+   "saving_ms": 614.3,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  },
+  {
+   "model": "3b",
+   "f": 9.2,
+   "r_android": 12,
+   "iphone_vs_android": 2,
+   "order_searched": true,
+   "feasible": false,
+   "implied_o_ms": [
+    -230.1,
+    -85.9
+   ],
+   "c_ms": {
+    "laptop": 110.0,
+    "android": 9.2,
+    "iphone": 4.6
+   },
+   "compute_now_ms": 994.0,
+   "laptop_stage_now_ms": 770.2,
+   "plan": {
+    "laptop": 1,
+    "iphone": 18,
+    "android": 17
+   },
+   "alloc_mib": {
+    "laptop": 90.5,
+    "iphone": 1427.0,
+    "android": 1691.7
+   },
+   "min_headroom_mib": 109.0,
+   "shares": [
+    0.013514,
+    0.486486,
+    0.5
+   ],
+   "saving_ms": 619.8,
+   "tok_s_now": [],
+   "tok_s_projected": []
+  }
+ ],
+ "ranges": {
+  "coder": {
+   "feasible_scenarios": "32 of 40",
+   "infeasible": [
+    "f=7.5 r=2 iPhone x1",
+    "f=7.5 r=2 iPhone x2",
+    "f=7.5 r=3 iPhone x1",
+    "f=9.2 r=2 iPhone x1",
+    "f=9.2 r=2 iPhone x2",
+    "f=9.2 r=3 iPhone x1",
+    "f=9.2 r=3 iPhone x2",
+    "f=9.2 r=5 iPhone x1"
+   ],
+   "saving_ms": [
+    64.8,
+    354.7
+   ],
+   "tok_s_now": [
+    1.41,
+    1.53
+   ],
+   "tok_s_projected": [
+    1.56,
+    3.2
+   ],
+   "extra_from_order_search_ms": [
+    0.0,
+    0.0
+   ],
+   "plans": [
+    "{\"laptop\": 1, \"android\": 16, \"iphone\": 11}",
+    "{\"laptop\": 1, \"android\": 3, \"iphone\": 24}"
+   ]
+  },
+  "3b": {
+   "feasible_scenarios": "18 of 40",
+   "infeasible": [
+    "f=3.7 r=2 iPhone x1",
+    "f=4.6 r=2 iPhone x1",
+    "f=4.6 r=2 iPhone x2",
+    "f=4.6 r=3 iPhone x1",
+    "f=7.5 r=2 iPhone x1",
+    "f=7.5 r=2 iPhone x2",
+    "f=7.5 r=3 iPhone x1",
+    "f=7.5 r=3 iPhone x2",
+    "f=7.5 r=5 iPhone x1",
+    "f=7.5 r=5 iPhone x2",
+    "f=7.5 r=8 iPhone x1",
+    "f=7.5 r=8 iPhone x2",
+    "f=9.2 r=12 iPhone x1",
+    "f=9.2 r=12 iPhone x2",
+    "f=9.2 r=2 iPhone x1",
+    "f=9.2 r=2 iPhone x2",
+    "f=9.2 r=3 iPhone x1",
+    "f=9.2 r=3 iPhone x2",
+    "f=9.2 r=5 iPhone x1",
+    "f=9.2 r=5 iPhone x2",
+    "f=9.2 r=8 iPhone x1",
+    "f=9.2 r=8 iPhone x2"
+   ],
+   "saving_ms": [
+    154.9,
+    500.8
+   ],
+   "tok_s_now": [
+    1.1,
+    1.31
+   ],
+   "tok_s_projected": [
+    1.33,
+    2.46
+   ],
+   "extra_from_order_search_ms": [
+    0.0,
+    13.0
+   ],
+   "plans": [
+    "{\"laptop\": 1, \"android\": 21, \"iphone\": 14}",
+    "{\"laptop\": 1, \"android\": 23, \"iphone\": 12}"
+   ]
+  },
+  "both_models_feasible": [
+   {
+    "f": 3.7,
+    "r_android": 2,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      244.0,
+      295.8
+     ],
+     "3b": [
+      -86.0,
+      58.2
+     ]
+    },
+    "saving_ms": {
+     "coder": 162.1,
+     "3b": 154.9
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.84,
+      2.03
+     ],
+     "3b": [
+      1.33
+     ]
+    }
+   },
+   {
+    "f": 3.7,
+    "r_android": 3,
+    "iphone_vs_android": 1,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      271.2,
+      323.0
+     ],
+     "3b": [
+      -15.2,
+      129.0
+     ]
+    },
+    "saving_ms": {
+     "coder": 86.5,
+     "3b": 177.0
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.61,
+      1.76
+     ],
+     "3b": [
+      1.37
+     ]
+    }
+   },
+   {
+    "f": 3.7,
+    "r_android": 3,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      329.2,
+      381.0
+     ],
+     "3b": [
+      94.1,
+      238.3
+     ]
+    },
+    "saving_ms": {
+     "coder": 151.3,
+     "3b": 191.8
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.8,
+      1.98
+     ],
+     "3b": [
+      1.4,
+      1.75
+     ]
+    }
+   },
+   {
+    "f": 3.7,
+    "r_android": 5,
+    "iphone_vs_android": 1,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      362.5,
+      414.3
+     ],
+     "3b": [
+      172.5,
+      316.7
+     ]
+    },
+    "saving_ms": {
+     "coder": 103.7,
+     "3b": 212.4
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.66,
+      1.81
+     ],
+     "3b": [
+      1.44,
+      1.81
+     ]
+    }
+   },
+   {
+    "f": 3.7,
+    "r_android": 5,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      397.3,
+      449.1
+     ],
+     "3b": [
+      238.1,
+      382.3
+     ]
+    },
+    "saving_ms": {
+     "coder": 142.7,
+     "3b": 221.3
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.77,
+      1.95
+     ],
+     "3b": [
+      1.46,
+      1.84
+     ]
+    }
+   },
+   {
+    "f": 3.7,
+    "r_android": 8,
+    "iphone_vs_android": 1,
+    "one_remainder_fits_both": true,
+    "implied_o_ms": {
+     "coder": [
+      413.9,
+      465.7
+     ],
+     "3b": [
+      278.1,
+      422.3
+     ]
+    },
+    "saving_ms": {
+     "coder": 113.5,
+     "3b": 232.3
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.69,
+      1.85
+     ],
+     "3b": [
+      1.48,
+      1.88
+     ]
+    }
+   },
+   {
+    "f": 3.7,
+    "r_android": 8,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": true,
+    "implied_o_ms": {
+     "coder": [
+      435.6,
+      487.4
+     ],
+     "3b": [
+      319.1,
+      463.3
+     ]
+    },
+    "saving_ms": {
+     "coder": 137.8,
+     "3b": 237.9
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.76,
+      1.93
+     ],
+     "3b": [
+      1.49,
+      1.9
+     ]
+    }
+   },
+   {
+    "f": 3.7,
+    "r_android": 12,
+    "iphone_vs_android": 1,
+    "one_remainder_fits_both": true,
+    "implied_o_ms": {
+     "coder": [
+      442.4,
+      494.2
+     ],
+     "3b": [
+      336.8,
+      481.0
+     ]
+    },
+    "saving_ms": {
+     "coder": 118.9,
+     "3b": 243.4
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.7,
+      1.86
+     ],
+     "3b": [
+      1.5,
+      1.92
+     ]
+    }
+   },
+   {
+    "f": 3.7,
+    "r_android": 12,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": true,
+    "implied_o_ms": {
+     "coder": [
+      456.9,
+      508.7
+     ],
+     "3b": [
+      364.1,
+      508.3
+     ]
+    },
+    "saving_ms": {
+     "coder": 135.1,
+     "3b": 247.1
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.75,
+      1.92
+     ],
+     "3b": [
+      1.51,
+      1.93
+     ]
+    }
+   },
+   {
+    "f": 4.6,
+    "r_android": 3,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      249.9,
+      301.7
+     ],
+     "3b": [
+      -68.9,
+      75.3
+     ]
+    },
+    "saving_ms": {
+     "coder": 188.1,
+     "3b": 238.4
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.93,
+      2.14
+     ],
+     "3b": [
+      1.49
+     ]
+    }
+   },
+   {
+    "f": 4.6,
+    "r_android": 5,
+    "iphone_vs_android": 1,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      291.4,
+      343.2
+     ],
+     "3b": [
+      28.7,
+      172.9
+     ]
+    },
+    "saving_ms": {
+     "coder": 129.0,
+     "3b": 264.1
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.73,
+      1.9
+     ],
+     "3b": [
+      1.55,
+      2.0
+     ]
+    }
+   },
+   {
+    "f": 4.6,
+    "r_android": 5,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      334.6,
+      386.4
+     ],
+     "3b": [
+      110.2,
+      254.4
+     ]
+    },
+    "saving_ms": {
+     "coder": 177.4,
+     "3b": 275.1
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.89,
+      2.09
+     ],
+     "3b": [
+      1.58,
+      2.05
+     ]
+    }
+   },
+   {
+    "f": 4.6,
+    "r_android": 8,
+    "iphone_vs_android": 1,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      355.2,
+      407.0
+     ],
+     "3b": [
+      160.0,
+      304.2
+     ]
+    },
+    "saving_ms": {
+     "coder": 141.1,
+     "3b": 288.8
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.77,
+      1.95
+     ],
+     "3b": [
+      1.61,
+      2.1
+     ]
+    }
+   },
+   {
+    "f": 4.6,
+    "r_android": 8,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      382.2,
+      434.0
+     ],
+     "3b": [
+      210.9,
+      355.1
+     ]
+    },
+    "saving_ms": {
+     "coder": 171.3,
+     "3b": 295.7
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.87,
+      2.07
+     ],
+     "3b": [
+      1.63,
+      2.14
+     ]
+    }
+   },
+   {
+    "f": 4.6,
+    "r_android": 12,
+    "iphone_vs_android": 1,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      390.7,
+      442.5
+     ],
+     "3b": [
+      232.9,
+      377.1
+     ]
+    },
+    "saving_ms": {
+     "coder": 147.8,
+     "3b": 302.6
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.79,
+      1.97
+     ],
+     "3b": [
+      1.65,
+      2.17
+     ]
+    }
+   },
+   {
+    "f": 4.6,
+    "r_android": 12,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": true,
+    "implied_o_ms": {
+     "coder": [
+      408.7,
+      460.5
+     ],
+     "3b": [
+      266.9,
+      411.1
+     ]
+    },
+    "saving_ms": {
+     "coder": 167.9,
+     "3b": 307.2
+    },
+    "tok_s_projected": {
+     "coder": [
+      1.86,
+      2.05
+     ],
+     "3b": [
+      1.66,
+      2.19
+     ]
+    }
+   },
+   {
+    "f": 7.5,
+    "r_android": 12,
+    "iphone_vs_android": 1,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      224.0,
+      275.8
+     ],
+     "3b": [
+      -101.9,
+      42.3
+     ]
+    },
+    "saving_ms": {
+     "coder": 241.0,
+     "3b": 493.4
+    },
+    "tok_s_projected": {
+     "coder": [
+      2.15,
+      2.41
+     ],
+     "3b": [
+      2.41
+     ]
+    }
+   },
+   {
+    "f": 7.5,
+    "r_android": 12,
+    "iphone_vs_android": 2,
+    "one_remainder_fits_both": false,
+    "implied_o_ms": {
+     "coder": [
+      253.3,
+      305.1
+     ],
+     "3b": [
+      -46.5,
+      97.7
+     ]
+    },
+    "saving_ms": {
+     "coder": 273.8,
+     "3b": 500.8
+    },
+    "tok_s_projected": {
+     "coder": [
+      2.31,
+      2.62
+     ],
+     "3b": [
+      2.46
+     ]
+    }
+   }
+  ],
+  "one_remainder_fits_both": {
+   "scenarios": [
+    "f=3.7 r=8 iPhone x1",
+    "f=3.7 r=8 iPhone x2",
+    "f=3.7 r=12 iPhone x1",
+    "f=3.7 r=12 iPhone x2",
+    "f=4.6 r=12 iPhone x2"
+   ],
+   "implied_o_ms": [
+    266.9,
+    508.7
+   ],
+   "saving_ms_coder": [
+    113.5,
+    167.9
+   ],
+   "saving_ms_3b": [
+    232.3,
+    307.2
+   ],
+   "tok_s_coder": [
+    1.69,
+    2.05
+   ],
+   "tok_s_3b": [
+    1.48,
+    2.19
+   ]
+  }
+ }
+}

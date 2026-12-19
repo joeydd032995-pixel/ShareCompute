@@ -1,0 +1,134 @@
+{
+ "run": "e6f-cap-r4",
+ "config": {
+  "endpoints": [
+   "127.0.0.1:51051",
+   "127.0.0.1:51052",
+   "127.0.0.1:51053"
+  ],
+  "shares": [
+   0.03,
+   0.47,
+   0.5
+  ],
+  "tokens": 32,
+  "model": "/home/user/ShareCompute/models/split-coder.gguf",
+  "prompt": "The capital of France is",
+  "split_mode": "layer",
+  "pad_shares": true,
+  "nseq": 1
+ },
+ "graph_reuse_disabled": false,
+ "pipeline_parallel": true,
+ "layers_by_device": {
+  "RPC0": [
+   0,
+   0,
+   1
+  ],
+  "RPC1": [
+   1,
+   14,
+   14
+  ],
+  "RPC2": [
+   15,
+   28,
+   14
+  ]
+ },
+ "tokens_generated": 32,
+ "matches_reference_prefix": true,
+ "compared_tokens": 16,
+ "prefill_ms": 457.6,
+ "decode_ms": 8120.4,
+ "wall_ms": 12706.9,
+ "token_ms": [
+  272.45,
+  239.28,
+  234.59,
+  240.31,
+  247.52,
+  263.06,
+  270.45,
+  248.75,
+  253.34,
+  241.82,
+  235.63,
+  241.63,
+  270.62,
+  269.97,
+  238.06,
+  240.94,
+  234.31,
+  238.31,
+  222.75,
+  224.94,
+  230.57,
+  233.73,
+  276.16,
+  269.67,
+  270.62,
+  271.78,
+  294.36,
+  236.77,
+  265.15,
+  228.83,
+  232.66
+ ],
+ "nodes": {
+  "median_token_ms": 241.63,
+  "workers": {
+   "w1": {
+    "decode_ms_per_graph": 14.9,
+    "decode_graphs": 31,
+    "compute_ms_at_anchor": 48.0,
+    "anchor_graphs": 1,
+    "peak_mib": 57.0
+   },
+   "w2": {
+    "decode_ms_per_graph": 101.53,
+    "decode_graphs": 31,
+    "compute_ms_at_anchor": 401.0,
+    "anchor_graphs": 1,
+    "peak_mib": 680.5
+   },
+   "w3": {
+    "decode_ms_per_graph": 128.79,
+    "decode_graphs": 31,
+    "compute_ms_at_anchor": 377.5,
+    "anchor_graphs": 1,
+    "peak_mib": 898.8
+   }
+  },
+  "sum_worker_decode_ms": 245.22,
+  "remainder_ms": -3.6,
+  "token_ids_hash": 2596956898783938863
+ },
+ "decode_window_per_token": [
+  "$SCRATCH/sade/tp/out/e6f-cap-r4 steps 29 window s 7.23 s/token 0.25",
+  "  link1: c2s 0.009 MB/token  s2c 0.006 MB/token  turns 2.0/token  turns_global 2.0/token",
+  "  link2: c2s 0.009 MB/token  s2c 0.006 MB/token  turns 2.0/token  turns_global 2.0/token",
+  "  link3: c2s 0.009 MB/token  s2c 0.608 MB/token  turns 2.0/token  turns_global 2.0/token"
+ ],
+ "proxies_whole_run": {
+  "link1": {
+   "c2s": 50119650,
+   "s2c": 222265,
+   "turns": 137,
+   "conns": 8
+  },
+  "link2": {
+   "c2s": 697160408,
+   "s2c": 222850,
+   "turns": 267,
+   "conns": 8
+  },
+  "link3": {
+   "c2s": 895376217,
+   "s2c": 19449470,
+   "turns": 263,
+   "conns": 8
+  }
+ }
+}

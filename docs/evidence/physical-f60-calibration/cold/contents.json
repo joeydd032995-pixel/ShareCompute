@@ -1,0 +1,25 @@
+{
+  "note": "ShareCompute logs from every device in one run. report.json is the authority for the run; devices/<node>/ holds each device's own log as it sent it at the end of the run. contents.json says which devices answered.",
+  "run": "20261218-153238-719d",
+  "files": [
+    "events.jsonl",
+    "laptop-worker.log",
+    "report.json",
+    "split.log",
+    "coordinator.log",
+    "devices/android/sharecompute-android-20261218-214118.jsonl",
+    "devices/iphone/sharecompute-iphone-events-20261218-214118355.txt"
+  ],
+  "device_logs": {
+    "android": {
+      "received": true,
+      "file": "devices/android/sharecompute-android-20261218-214118.jsonl",
+      "bytes": 26456
+    },
+    "iphone": {
+      "received": true,
+      "file": "devices/iphone/sharecompute-iphone-events-20261218-214118355.txt",
+      "bytes": 40923
+    }
+  }
+}

@@ -1,0 +1,5 @@
+Joined laptop: windows budget=768 MiB build=309d78b
+Joined android: android budget=2048 MiB build=309d78b
+Joined iphone: ios budget=1536 MiB build=309d78b
+Checksummed the model: 3449 MiB in 39.2 s (88 MiB/s); the heartbeat limit is 10 s.
+  This took longer than the 10 s heartbeat limit. It is harmless now, because the checksum runs off the event loop, but it means this machine was slow enough that a kit older than PR #36 would have dropped every device here (F41).

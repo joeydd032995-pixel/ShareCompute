@@ -38,6 +38,26 @@ def default_devices():
 HOST_NAME = {'three': 'laptop', 'two': 'this phone'}
 SCANNED = {'three': ('android', 'iphone'), 'two': ('iphone',)}
 
+# How the model's layers are divided between the devices. 'budgets' is how every run before F60 was placed: each
+# device's share of the layers is its memory budget, the layout's defaults. 'f60' is F60's re-plan for the 3B capacity
+# model, made from the per-layer times the devices reported (docs/evidence/physical-f60-calibration/): the laptop,
+# slowest per layer, keeps one layer and the iPhone, fastest, takes twenty plus the output layer. That needs about
+# 1,928 MiB on the iPhone, so the plan raises its budget from 1,536 to 2,048 MiB. Its speed is predicted (about
+# 2.1-2.5 tokens/s), not measured, and it exists for the three-device layout only.
+PLACEMENTS = {
+    'budgets': {'budgets': None, 'layers': None, 'profiles': None, 'devices': None},
+    'f60': {'budgets': [768, 2048, 2048], 'layers': [1, 15, 20], 'profiles': ('capacity',), 'devices': ('three',)},
+}
+PHONE_NAMES = {'android': 'Android', 'iphone': 'iPhone'}
+
+def budget_notice(changed, host_name='laptop'):
+    """What the operator must do on each phone whose pairing budget just changed, or '' if none did."""
+    if not changed: return ''
+    parts = [f"The {PHONE_NAMES[n]} memory budget is now {new:,} MiB (it was {old:,} MiB). Close the {PHONE_NAMES[n]} "
+             f"app completely, reopen it, then scan its new QR code: the app keeps its old budget until it restarts, "
+             f"and the {host_name} refuses the old pairing." for n, old, new in changed]
+    return ' '.join(parts)
+
 def default_data_dir():
     base = Path(os.environ.get('LOCALAPPDATA', Path.home() / '.local/share'))
     return base / 'ShareCompute'
@@ -121,6 +141,7 @@ class TestKit:
         # One pairing folder per layout: a two-device pairing has no laptop, and the coordinator
         # refuses a config whose nodes do not match its layout.
         self.pair_dir = self.directory / ('pairing' if self.devices == 'three' else 'pairing-two'); self.profile = 'proof'; self.model_path = self.directory / model.PROFILES['proof']['file']
+        self.placement = 'budgets'; self.changed = []  # phones whose budget this run's pairing changed
         self.lock = threading.RLock(); self.loop = None; self.task = None; self.thread = None
         self.current_out = None; self.preparing = False
         hosts = lan_addresses()
@@ -146,10 +167,18 @@ class TestKit:
                     else:
                         state['message'] = ('Scan the QR code in the iPhone app. Keep it open, and keep this phone awake.' if self.devices == 'two'
                                             else 'Scan the QR codes in the phone apps. Keep both apps open.')
+            # Only for a phone that has not joined since its budget changed: once it has, there is nothing left to do.
+            state['notice'] = budget_notice([c for c in self.changed if c[0] not in state['workers']], self.host_name)
             return state
 
-    def start(self, host, profile='proof'):
+    def start(self, host, profile='proof', placement='budgets'):
         if profile not in model.PROFILES: raise ValueError('Unknown model choice.')
+        if placement not in PLACEMENTS: raise ValueError('Unknown layer split.')
+        chosen = PLACEMENTS[placement]
+        if chosen['devices'] and self.devices not in chosen['devices']:
+            raise ValueError('That layer split is planned for the laptop, Android and iPhone together only.')
+        if chosen['profiles'] and profile not in chosen['profiles']:
+            raise ValueError('That layer split is planned for the 3B capacity model only.')
         address = ipaddress.ip_address(host)
         if address.version != 4 or address.is_loopback or address.is_unspecified or address.is_multicast:
             raise ValueError(f'Choose the {self.host_name} IPv4 address used by your Wi-Fi network.')
@@ -158,7 +187,30 @@ class TestKit:
             self.state.update(host=host, active=True, phase='preparing', message='Preparing model and pairing…', report=None, progress=0, workers=[])
             self.current_out = None; self.preparing = True
             self.profile = profile; self.model_path = self.directory / model.PROFILES[profile]['file']
+            self.placement = placement; self.changed = []
             self.thread = threading.Thread(target=self.prepare_and_run, args=(host,), daemon=True); self.thread.start()
+
+    def prepare_pairing(self, host, budgets):
+        """Make or update the pairing for this run's address and budgets; remember which phones must scan again."""
+        if not self.pair_dir.exists(): cluster.init_cluster(self.pair_dir, host, budgets=budgets, devices=self.devices)
+        config = json.loads((self.pair_dir / 'cluster.json').read_text())
+        if config['runtime'] != cluster.REV: raise RuntimeError('Pairing uses an older runtime. Remove the pairing folder and scan again.')
+        if cluster.topology(config)[0] != self.devices: raise RuntimeError(f'The pairing folder {self.pair_dir} is not for this device layout. Remove it and scan again.')
+        config['host'] = host
+        # The budget belongs to the layer split, so a pairing made for the other split is brought into line here.
+        # Keeping the token and pin means only a phone whose budget changed has to scan again.
+        changed = []
+        for node, budget in zip(self.nodes, budgets):
+            pair = config['nodes'][node]
+            if pair['budget_mib'] != budget:
+                if node in SCANNED[self.devices]: changed.append((node, pair['budget_mib'], budget))
+                pair['budget_mib'] = budget
+        for node, pair in config['nodes'].items():
+            pair['host'] = host
+            (self.pair_dir / f'{node}.json').write_text(json.dumps(pair), encoding='utf-8')
+        (self.pair_dir / 'cluster.json').write_text(json.dumps(config), encoding='utf-8')
+        with self.lock: self.changed = changed
+        return changed
 
     def prepare_and_run(self, host):
         try:
@@ -181,19 +233,13 @@ class TestKit:
                 if digest.hexdigest() != chosen['sha256']: raise RuntimeError('Model checksum mismatch; start again to retry.')
                 partial.replace(self.model_path)
             if not self.preparing: raise InterruptedError('Stopped')
-            if not self.pair_dir.exists(): cluster.init_cluster(self.pair_dir, host, devices=self.devices)
-            config = json.loads((self.pair_dir / 'cluster.json').read_text())
-            if config['runtime'] != cluster.REV: raise RuntimeError('Pairing uses an older runtime. Remove the pairing folder and scan again.')
-            if cluster.topology(config)[0] != self.devices: raise RuntimeError(f'The pairing folder {self.pair_dir} is not for this device layout. Remove it and scan again.')
-            config['host'] = host
-            for node, pair in config['nodes'].items():
-                pair['host'] = host
-                (self.pair_dir / f'{node}.json').write_text(json.dumps(pair), encoding='utf-8')
-            (self.pair_dir / 'cluster.json').write_text(json.dumps(config), encoding='utf-8')
+            placement = PLACEMENTS[self.placement]
+            budgets = list(placement['budgets'] or cluster.DEFAULT_BUDGETS[self.devices])
+            self.prepare_pairing(host, budgets)
             self.current_out = self.directory / 'runs' / (time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2))
             args = SimpleNamespace(mode='coordinator', config=self.pair_dir/'cluster.json', model=self.model_path,
                 worker_binary=self.binaries/('sc-rpc-worker'+suffix), probe_binary=self.binaries/('sc-split-probe'+suffix),
-                out=self.current_out, tokens=16, prompt=cluster.PROMPT, budgets=list(cluster.DEFAULT_BUDGETS[self.devices]),
+                out=self.current_out, tokens=16, prompt=cluster.PROMPT, budgets=budgets, layers=placement['layers'],
                 join_timeout=900, timeout=chosen['probe_timeout'], kill_worker=None,
                 # The live terminal log, so the bundle sent to the phones carries it as coordinator.log.
                 console_log=self.directory / 'active.log',
@@ -242,12 +288,13 @@ class TestKit:
             return cluster.bundle_logs(self.current_out, device_logs=report.get('device_logs'))
 
 PAGE = '''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ShareCompute</title><style>body{font:17px system-ui;background:#f2f5fa;color:#182635;max-width:900px;margin:40px auto;padding:20px}h1{font-size:36px}section{background:white;border-radius:16px;padding:24px;margin:20px 0;box-shadow:0 4px 20px #1231}button,a.action{font:inherit;padding:12px 22px;background:#175ddc;color:white;border:0;border-radius:8px;cursor:pointer;text-decoration:none;display:inline-block;margin:6px}input{font:inherit;padding:10px;max-width:220px}small{display:block;color:#536578;margin:12px 0}.phones{display:flex;gap:24px;flex-wrap:wrap}.phone{flex:1;min-width:240px}img{width:100%;max-width:320px}#message{font-weight:600}progress{width:100%}button:disabled{opacity:.4}summary{cursor:pointer}textarea{width:95%;height:80px}</style>
+<title>ShareCompute</title><style>body{font:17px system-ui;background:#f2f5fa;color:#182635;max-width:900px;margin:40px auto;padding:20px}h1{font-size:36px}section{background:white;border-radius:16px;padding:24px;margin:20px 0;box-shadow:0 4px 20px #1231}button,a.action{font:inherit;padding:12px 22px;background:#175ddc;color:white;border:0;border-radius:8px;cursor:pointer;text-decoration:none;display:inline-block;margin:6px}input{font:inherit;padding:10px;max-width:220px}small{display:block;color:#536578;margin:12px 0}.phones{display:flex;gap:24px;flex-wrap:wrap}.phone{flex:1;min-width:240px}img{width:100%;max-width:320px}#message{font-weight:600}#notice{font-weight:600;color:#8a4b00}#notice:empty{display:none}progress{width:100%}button:disabled{opacity:.4}summary{cursor:pointer}textarea{width:95%;height:80px}</style>
 <h1>ShareCompute</h1><p id="tagline">One model. Your laptop and both phones.</p>
 <section><h2 id="step1">1. Start on this laptop</h2><p id="same-wifi">Keep all three devices on the same Wi-Fi.</p><label><span id="host-label">Laptop Wi-Fi address</span> <input id="host" aria-label="Laptop Wi-Fi address" list="hosts" placeholder="e.g. 192.168.1.20" autocomplete="off"></label><datalist id="hosts"></datalist><small id="host-help"></small>
-<p><label>Model <select id="profile" aria-label="Model" onchange="document.getElementById('profile-help').textContent=this.selectedOptions[0].dataset.help"><option value="proof" data-help="469 MiB download. Quick check that every device computes.">Quick test (469 MiB)</option><option value="capacity" data-help="3.4 GB download. The first run sends about 2,580 MiB to the phones over Wi-Fi and can take 10 minutes or more; later runs reuse what the phones kept. No single device here can hold this model.">3B capacity test (3.4 GB)</option><option value="coder" data-help="1.9 GB download. Speed and tokens for Qwen2.5-Coder 1.5B Instruct at Q8_0. One phone could hold it alone, so this is not a capacity test. The first run sends about 1.8 GB to the phones.">Coder 1.5B Q8_0 (1.9 GB)</option><option value="qwen3b-q4" data-help="2.1 GB download. Speed and tokens for Qwen2.5-3B Instruct at Q4_K_M. One phone could hold it alone, so this is not a capacity test. The first run sends about 2 GB to the phones.">3B Q4_K_M (2.1 GB)</option></select></label> <small id="profile-help">469 MiB download. Quick check that every device computes.</small></p>
-<button id="start" onclick="action('start',{host:document.getElementById('host').value,profile:document.getElementById('profile').value})">Start test</button><button id="stop" onclick="action('stop',{})">Stop</button>
-<p id="message"></p><progress id="progress" max="100" value="0"></progress><small>The chosen model downloads once. If Windows asks, allow ShareCompute on your private network.</small></section>
+<p><label>Model <select id="profile" aria-label="Model" onchange="document.getElementById('profile-help').textContent=this.selectedOptions[0].dataset.help;placementHelp()"><option value="proof" data-help="469 MiB download. Quick check that every device computes.">Quick test (469 MiB)</option><option value="capacity" data-help="3.4 GB download. The first run sends about 2,580 MiB to the phones over Wi-Fi and can take 10 minutes or more; later runs reuse what the phones kept. No single device here can hold this model.">3B capacity test (3.4 GB)</option><option value="coder" data-help="1.9 GB download. Speed and tokens for Qwen2.5-Coder 1.5B Instruct at Q8_0. One phone could hold it alone, so this is not a capacity test. The first run sends about 1.8 GB to the phones.">Coder 1.5B Q8_0 (1.9 GB)</option><option value="qwen3b-q4" data-help="2.1 GB download. Speed and tokens for Qwen2.5-3B Instruct at Q4_K_M. One phone could hold it alone, so this is not a capacity test. The first run sends about 2 GB to the phones.">3B Q4_K_M (2.1 GB)</option></select></label> <small id="profile-help">469 MiB download. Quick check that every device computes.</small></p>
+<p id="placement-row"><label>Layer split <select id="placement" aria-label="Layer split" onchange="placementHelp()"><option value="budgets" data-help="Each device gets a share of the layers in proportion to its memory budget, as in every earlier run.">By memory budget</option><option value="f60" data-help="3B capacity model only. Laptop 1 layer, Android 15, iPhone 20 plus the output layer, planned from the speeds the devices measured (F60). Predicted about 2.1-2.5 tokens/s, not yet measured. Raises the iPhone's memory budget to 2,048 MiB, so the iPhone app must be restarted and its QR code scanned again." disabled>Speed plan: laptop 1 / Android 15 / iPhone 20</option></select></label> <small id="placement-help">Each device gets a share of the layers in proportion to its memory budget, as in every earlier run.</small></p>
+<button id="start" onclick="action('start',{host:document.getElementById('host').value,profile:document.getElementById('profile').value,placement:document.getElementById('placement').value})">Start test</button><button id="stop" onclick="action('stop',{})">Stop</button>
+<p id="message"></p><p id="notice" role="alert"></p><progress id="progress" max="100" value="0"></progress><small>The chosen model downloads once. If Windows asks, allow ShareCompute on your private network.</small></section>
 <section><h2>2. Connect the phone apps</h2><p id="connect-help">Install the matching apps from the <a href="phones">phone downloads</a>. On each phone tap <b>Scan laptop QR</b>. Keep the apps open until the test ends.</p>
 <div class="phones"><div class="phone" id="android-card"><h3>Android</h3><p id="android-state">Waiting</p><img id="android-qr" alt="Android pairing QR"><details><summary>Copy pairing code instead</summary><textarea id="android-code" readonly></textarea></details></div>
 <div class="phone" id="iphone-card"><h3>iPhone</h3><p id="iphone-state">Waiting</p><img id="iphone-qr" alt="iPhone pairing QR"><details><summary>Copy pairing code instead</summary><textarea id="iphone-code" readonly></textarea></details></div></div>
@@ -255,8 +302,10 @@ PAGE = '''<!doctype html><meta charset="utf-8"><meta name="viewport" content="wi
 <section><h2>3. Save the result</h2><p id="pass-help">A PASS requires native computation on all three physical devices and matching output for this 16-token test.</p><a class="action" href="report.zip">Download all logs</a><small id="logs-help">One ZIP with the report, this laptop's logs and both phones' logs. Each phone app also receives the same ZIP at the end of the test, so you can save it from whichever device is nearest: <b>Share all devices' logs</b> on Android, <b>Share logs from all devices</b> on iPhone.</small><button onclick="action('quit',{})">Close launcher</button><small>All project data stays in <span id="data"></span>. No global Python packages or compiler setup.</small></section>
 <script>let shown=false;
 const TWO={'tagline':'One model. This Android phone and your iPhone.','step1':'1. Start on this phone','same-wifi':'Keep both phones on the same Wi-Fi. This phone hosts the test and computes too.','host-label':'This phone\\'s Wi-Fi address','pass-help':'A PASS requires native computation on both physical phones and matching output for this 16-token test.','logs-help':'One ZIP with the report, this phone\\'s logs and the iPhone\\'s log. The iPhone app also receives the same ZIP at the end of the test: Share logs from all devices.'};
-function layout(s){if(s.devices!=='two')return;for(let id in TWO)document.getElementById(id).textContent=TWO[id];document.getElementById('connect-help').innerHTML='Install the iPhone app from the <a href="phones">phone downloads</a>. On the iPhone tap <b>Scan laptop QR</b> and scan the code below: in this mode it pairs with this phone. Keep the iPhone app open until the test ends. The ShareCompute Android app is not used; close it so this phone has the memory.';document.getElementById('android-card').hidden=true} async function action(name,data){try{let r=await fetch(name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});let j=await r.json();if(!r.ok)alert(j.error);if(name==='quit')document.body.innerHTML='<h1>ShareCompute closed</h1><p>You can close this tab.</p>';}catch(e){alert(e.message)}}
-async function poll(){try{let r=await fetch('status');let s=await r.json();if(!shown){layout(s);document.getElementById('host').value=s.host;let list=document.getElementById('hosts');for(let h of s.hosts){let o=document.createElement('option');o.value=h;list.appendChild(o)}document.getElementById('host-help').textContent=s.hosts.length>1?'Detected automatically. If a phone cannot connect, clear the box to pick another: '+s.hosts.slice(1).join(', '):s.hosts.length?'Detected automatically.':'Not detected. Type the IPv4 address of this '+(s.devices==='two'?'phone':'laptop')+' on your Wi-Fi.';shown=true}document.getElementById('message').textContent=s.message;document.getElementById('data').textContent=s.data;document.getElementById('progress').value=s.progress;document.getElementById('start').disabled=s.active;document.getElementById('host').disabled=s.active;document.getElementById('profile').disabled=s.active;document.getElementById('stop').disabled=!s.active;
+function layout(s){if(s.devices!=='two')return;for(let id in TWO)document.getElementById(id).textContent=TWO[id];document.getElementById('connect-help').innerHTML='Install the iPhone app from the <a href="phones">phone downloads</a>. On the iPhone tap <b>Scan laptop QR</b> and scan the code below: in this mode it pairs with this phone. Keep the iPhone app open until the test ends. The ShareCompute Android app is not used; close it so this phone has the memory.';document.getElementById('android-card').hidden=true;document.getElementById('placement-row').hidden=true}
+function placementHelp(){let p=document.getElementById('placement'),plan=p.querySelector('[value=f60]');plan.disabled=document.getElementById('profile').value!=='capacity';if(plan.disabled&&p.value==='f60')p.value='budgets';document.getElementById('placement-help').textContent=p.selectedOptions[0].dataset.help}
+async function action(name,data){try{let r=await fetch(name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});let j=await r.json();if(!r.ok)alert(j.error);if(name==='quit')document.body.innerHTML='<h1>ShareCompute closed</h1><p>You can close this tab.</p>';}catch(e){alert(e.message)}}
+async function poll(){try{let r=await fetch('status');let s=await r.json();if(!shown){layout(s);document.getElementById('host').value=s.host;let list=document.getElementById('hosts');for(let h of s.hosts){let o=document.createElement('option');o.value=h;list.appendChild(o)}document.getElementById('host-help').textContent=s.hosts.length>1?'Detected automatically. If a phone cannot connect, clear the box to pick another: '+s.hosts.slice(1).join(', '):s.hosts.length?'Detected automatically.':'Not detected. Type the IPv4 address of this '+(s.devices==='two'?'phone':'laptop')+' on your Wi-Fi.';shown=true}document.getElementById('message').textContent=s.message;document.getElementById('data').textContent=s.data;document.getElementById('progress').value=s.progress;document.getElementById('start').disabled=s.active;document.getElementById('host').disabled=s.active;document.getElementById('profile').disabled=s.active;document.getElementById('placement').disabled=s.active;document.getElementById('notice').textContent=s.notice||'';document.getElementById('stop').disabled=!s.active;
 for(let n of s.phones){document.getElementById(n+'-state').textContent=s.workers.includes(n)?'Connected':'Waiting';let img=document.getElementById(n+'-qr');if(s.phase==='running'&&!img.getAttribute('src')){img.src='qr/'+n;let p=await fetch('pair/'+n);if(p.ok)document.getElementById(n+'-code').value=(await p.json()).code;}if(s.phase!=='running'){img.removeAttribute('src');document.getElementById(n+'-code').value=''}}}catch(e){}setTimeout(poll,1000)}poll();</script>'''
 
 def make_handler(kit, secret):
@@ -297,7 +346,7 @@ def make_handler(kit, secret):
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0 < length <= 4096: raise ValueError('Invalid request size')
                 data=json.loads(self.rfile.read(length))
-                if route=='start': kit.start(data['host'], data.get('profile', 'proof'))
+                if route=='start': kit.start(data['host'], data.get('profile', 'proof'), data.get('placement', 'budgets'))
                 elif route in ('stop','quit'):
                     kit.stop()
                     if route=='quit': threading.Thread(target=self.server.shutdown,daemon=True).start()

@@ -1,0 +1,120 @@
+{
+ "run": "e6f-cl-r3",
+ "config": {
+  "endpoints": [
+   "127.0.0.1:51051",
+   "127.0.0.1:51052"
+  ],
+  "shares": [
+   0.5,
+   0.5
+  ],
+  "tokens": 32,
+  "model": "/home/user/ShareCompute/models/split-coder.gguf",
+  "prompt": "The capital of France is",
+  "split_mode": "layer",
+  "pad_shares": true,
+  "nseq": 1,
+  "n_gpu_layers": 28,
+  "threads": 1
+ },
+ "graph_reuse_disabled": false,
+ "pipeline_parallel": false,
+ "layers_by_device": {
+  "CPU": [
+   0,
+   0,
+   1
+  ],
+  "RPC0": [
+   1,
+   14,
+   14
+  ],
+  "RPC1": [
+   15,
+   28,
+   14
+  ]
+ },
+ "tokens_generated": 32,
+ "matches_reference_prefix": true,
+ "compared_tokens": 16,
+ "prefill_ms": 462.0,
+ "decode_ms": 8055.8,
+ "wall_ms": 12773.1,
+ "token_ms": [
+  241.84,
+  247.03,
+  252.35,
+  247.38,
+  250.6,
+  229.57,
+  258.51,
+  228.43,
+  251.72,
+  244.59,
+  234.73,
+  273.5,
+  252.24,
+  226.8,
+  222.91,
+  252.53,
+  245.43,
+  233.27,
+  243.18,
+  248.13,
+  242.69,
+  251.86,
+  240.57,
+  242.28,
+  251.01,
+  252.41,
+  251.9,
+  254.19,
+  253.95,
+  255.0,
+  266.47
+ ],
+ "nodes": {
+  "median_token_ms": 248.13,
+  "workers": {
+   "w1": {
+    "decode_ms_per_graph": 101.03,
+    "decode_graphs": 31,
+    "compute_ms_at_anchor": 403.8,
+    "anchor_graphs": 1,
+    "peak_mib": 678.4
+   },
+   "w2": {
+    "decode_ms_per_graph": 127.68,
+    "decode_graphs": 31,
+    "compute_ms_at_anchor": 404.2,
+    "anchor_graphs": 1,
+    "peak_mib": 897.1
+   }
+  },
+  "sum_worker_decode_ms": 228.71,
+  "remainder_ms": 19.42,
+  "token_ids_hash": 2596956898783938863
+ },
+ "decode_window_per_token": [
+  "$SCRATCH/sade/tp/out/e6f-cl-r3 steps 29 window s 7.16 s/token 0.25",
+  "  link1: c2s 0.015 MB/token  s2c 0.006 MB/token  turns 2.0/token  turns_global 2.0/token",
+  "  link2: c2s 0.009 MB/token  s2c 0.608 MB/token  turns 2.0/token  turns_global 2.0/token"
+ ],
+ "proxies_whole_run": {
+  "link1": {
+   "c2s": 697392827,
+   "s2c": 222826,
+   "turns": 265,
+   "conns": 8
+  },
+  "link2": {
+   "c2s": 895376204,
+   "s2c": 19449446,
+   "turns": 261,
+   "conns": 8
+  }
+ }
+}

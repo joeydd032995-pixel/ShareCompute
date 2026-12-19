@@ -1,0 +1,237 @@
+{
+  "status": "FAIL",
+  "physical_devices": false,
+  "runtime": "4da6337767f973e2b4d0797e5b323d77d8565e4a",
+  "build": {
+    "coordinator": {
+      "commit": "339158b608c032c11efe2d92994f4afd3d9b6ff6",
+      "short": "339158b",
+      "dirty": false,
+      "source": "git"
+    },
+    "probe": "339158b608c032c11efe2d92994f4afd3d9b6ff6",
+    "workers": {
+      "laptop": "339158b608c032c11efe2d92994f4afd3d9b6ff6",
+      "android": "339158b608c032c11efe2d92994f4afd3d9b6ff6",
+      "iphone": "339158b608c032c11efe2d92994f4afd3d9b6ff6"
+    },
+    "app_builds": {
+      "laptop": "339158b608c032c11efe2d92994f4afd3d9b6ff6",
+      "android": "339158b608c032c11efe2d92994f4afd3d9b6ff6",
+      "iphone": "339158b608c032c11efe2d92994f4afd3d9b6ff6"
+    },
+    "note": "Each worker reports the ShareCompute commit its native runtime was built from. `app_build` is the surrounding app or kit and is recorded but not compared, because a wrapper may legitimately be stamped differently from the library that computes.",
+    "commits": {
+      "339158b608c032c11efe2d92994f4afd3d9b6ff6": [
+        "android-worker",
+        "coordinator",
+        "iphone-worker",
+        "laptop-worker",
+        "probe"
+      ]
+    },
+    "unknown": [],
+    "mismatch": false,
+    "complete": true
+  },
+  "scope": "three-process-loopback",
+  "identity_note": "Platform and simulator flags are worker reports, not hardware attestation.",
+  "capacity_note": "Small-model splitting proof; does not prove a model larger than any one device fits.",
+  "placement": {
+    "source": "layers",
+    "layers": {
+      "laptop": 1,
+      "android": 15,
+      "iphone": 20
+    },
+    "output_layer_on": "iphone",
+    "n_layer": 36,
+    "shares": [
+      0.013514,
+      0.405405,
+      0.581081
+    ],
+    "planned": {
+      "laptop": [
+        0
+      ],
+      "android": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "iphone": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36
+      ]
+    },
+    "note": "Counts are repeating layers. The output layer, index n_layer, is placed on the last node as llama.cpp always does, so the planned and realised lists there include it."
+  },
+  "model_checksum": {
+    "bytes": 1894532160,
+    "seconds": 30.15,
+    "mib_per_s": 59.9,
+    "heartbeat_limit_s": 10,
+    "exceeded_heartbeat_limit": true
+  },
+  "baseline_source": "pinned-reference",
+  "error": "The model placed its layers laptop 0, android 1-12, iphone 13-28, not the planned laptop 0, android 1-15, iphone 16-36. The plan assumes a 36-layer model.",
+  "device_logs": {
+    "laptop": {
+      "received": true,
+      "file": "devices/laptop/laptop-worker.log",
+      "bytes": 23891
+    },
+    "android": {
+      "received": true,
+      "file": "devices/android/android-worker.log",
+      "bytes": 23977
+    },
+    "iphone": {
+      "received": true,
+      "file": "devices/iphone/iphone-worker.log",
+      "bytes": 23998
+    }
+  },
+  "phases": {
+    "total_ms": 40211.2,
+    "measured_ms": 40197.7,
+    "unaccounted_ms": 13.5,
+    "phases": [
+      {
+        "name": "startup",
+        "at_ms": 1.6,
+        "duration_ms": 6.5,
+        "ok": true
+      },
+      {
+        "name": "pairing_ready",
+        "at_ms": 8.4,
+        "duration_ms": null,
+        "ok": true
+      },
+      {
+        "name": "probe_build",
+        "at_ms": 10.5,
+        "duration_ms": null,
+        "ok": true,
+        "build": "339158b"
+      },
+      {
+        "name": "await_workers",
+        "at_ms": 10.7,
+        "duration_ms": 100.5,
+        "ok": true,
+        "joined": [
+          "android",
+          "iphone",
+          "laptop"
+        ]
+      },
+      {
+        "name": "model_checksum",
+        "at_ms": 111.4,
+        "duration_ms": 30149.9,
+        "ok": true,
+        "bytes": 1894532160,
+        "mib_per_s": 59.9
+      },
+      {
+        "name": "load_reference",
+        "at_ms": 30261.5,
+        "duration_ms": 0.1,
+        "ok": true
+      },
+      {
+        "name": "split_generation",
+        "at_ms": 30261.8,
+        "duration_ms": 9139.7,
+        "ok": true
+      },
+      {
+        "name": "settle_counters",
+        "at_ms": 39401.5,
+        "duration_ms": 801.0,
+        "ok": true
+      },
+      {
+        "name": "upload:laptop",
+        "at_ms": 30668.4,
+        "duration_ms": 303.1,
+        "ok": true,
+        "parent": "split_generation",
+        "resolution_ms": 103.2,
+        "first_step": 4149773,
+        "first_step_share": 0.083,
+        "to_worker": 49982370
+      },
+      {
+        "name": "upload:android",
+        "at_ms": 30769.1,
+        "duration_ms": 2831.6,
+        "ok": true,
+        "parent": "split_generation",
+        "resolution_ms": 103.2,
+        "first_step": 16350768,
+        "first_step_share": 0.027,
+        "to_worker": 597478396
+      },
+      {
+        "name": "upload:iphone",
+        "at_ms": 31274.7,
+        "duration_ms": 4139.5,
+        "ok": true,
+        "parent": "split_generation",
+        "resolution_ms": 103.2,
+        "first_step": 1572864,
+        "first_step_share": 0.002,
+        "to_worker": 994778581
+      }
+    ]
+  },
+  "host_memory": {
+    "at_start": {
+      "total_bytes": 16868503552,
+      "available_bytes": 15999467520
+    },
+    "min_available_bytes": 14125793280,
+    "samples": 21
+  },
+  "loop_stalls": {
+    "count": 0,
+    "worst_seconds": 0.0,
+    "stalls": []
+  },
+  "event_log": "events.jsonl"
+}
